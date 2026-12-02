@@ -144,7 +144,7 @@ function screen(p){
  }
  if(p==='breakdown')return '<div class="grid equal">'+card('<h2>Reference covers</h2><div class="tiles">'+state.refs.map(r=>'<img class="photo" src="'+esc(r.src)+'" alt="Reference cover">').join('')+'</div><p class="notice">'+esc(state.analysisNote||'Select only the features you want to reuse.')+'</p>')+card('<h2>Visual breakdown</h2><p>Select the tags you want to keep. You can add your own.</p><small id="count">'+state.tags.length+' features selected</small>'+state.groups.map((g,i)=>'<h3 class="dimension-title">0'+(i+1)+' · '+esc(g.dimension)+'</h3><div class="chips">'+(i===0?paletteMarkup():'')+g.tags.map(t=>chip(t,'tag',t,state.tags.includes(t))).join('')+'</div>'+(g.evidence?'<small>'+esc(g.evidence)+'</small>':'')).join('')+'<div class="row"><input id="customTag" type="text" maxlength="30" placeholder="Custom tag">'+btn('Add custom tag','tag')+'</div>')+'</div>'+footer(btn('Back','references'),btn('Build style recipe','recipe',true));
  if(p==='recipe')return '<div class="grid equal recipe-grid">'+card('<h2>Your selected features</h2><small>Edit or remove any tag before generating.</small><div class="chips">'+state.tags.map(t=>chip(t,'recipe-tag',t,true)).join('')+'</div><hr><h2>Influence adjustment</h2><div class="recipe-scale"><small>Subtle inspiration</small><small>Closer to references</small></div>'+dims.map((d,i)=>field(d,'<output>'+state.weights[i]+'%</output><input type="range" name="weight" data-id="'+i+'" min="0" max="100" value="'+state.weights[i]+'">')).join(''))+card('<h2>Style preview</h2><small>Illustrative preview · your own content</small>'+(state.posterDemo?'<div class="preview recipe-art"><img src="poster-1722.png" alt="Wander More — Kyoto"></div>':preview('recipe'))+'<form id="brief" class="recipe-ready"><h3>✧ Ready to create</h3>'+(state.posterDemo?('<small>'+state.tags.length+' features · '+state.refs.length+' references · 5 adjustable dimensions</small>')+field('Cover title','<input type="text" name="title" value="WANDER MORE-KYOTO" readonly>'):field('Cover title','<input type="text" name="title" required maxlength="72" value="'+esc(state.title)+'">')+field('Upload a photo (optional)','<input type="file" id="photo" accept="image/jpeg,image/png">')+(state.photo?'<div class="row"><img src="'+esc(state.photo)+'" alt="Cover photo" width="60">'+btn('Remove photo','remove-photo')+'</div>':'') )+block()+'</form>')+'</div>'+footer(btn('Back','breakdown'),'<button class="primary" form="brief">Generate covers</button>');
- if(p==='generating')return card('<h2>Generation progress</h2><p>Example mode · preparing your cover directions.</p><progress id="progress" max="3" value="0"></progress><div class="three">'+names.map((n,i)=>card('<h3>'+String.fromCharCode(65+i)+' · '+n+'</h3><small id="progress-'+i+'">Queued</small><canvas hidden data-ready="'+i+'" style="max-width:100%;height:auto"></canvas>')).join('')+'</div>')+footer(btn('Back to recipe','cancel-recipe'),btn('Cancel','cancel-generation'));
+ if(p==='generating')return generationScreen();
  if(p==='directions')return '<div class="three">'+state.dirs.map((d,i)=>'<section class="card '+(i===state.selected?'selected':'')+'">'+preview('direction',i)+'<h3>'+String.fromCharCode(65+i)+' · '+names[d.variant]+'</h3><small>Editable draft · 3:4</small>'+btn(i===state.selected?'Selected':'Select','select:'+i,i===state.selected)+'</section>').join('')+'</div>'+footer(btn('Back to recipe','recipe'),btn('Regenerate','regenerate')+btn('Use '+String.fromCharCode(65+state.selected)+' &amp; edit','edit',true));
  if(p==='edit')return '<div class="grid edit">'+card('<h2>Tools</h2><div class="stack">'+['Layout','Text','Image','Layers','AI edit'].map(n=>btn(n,'tool:'+n,state.tool===n)).join('')+'</div><p class="notice">Rednote · 3:4<br>1080 × 1440 px</p>')+card('<div class="row"><h2>Canvas</h2>'+btn('Undo','undo',false,!state.history.length)+btn('Redo','redo',false,!state.redo.length)+'</div>'+preview('edit')+(state.draft?'<p class="notice">Preview only</p><div class="row">'+btn('Cancel','cancel-preview')+btn('Apply','apply-preview',true)+'</div>':'')+(state.tool==='AI edit'?field('Describe a change','<input type="text" id="ai" value="'+esc(state.ai)+'" placeholder="e.g. change daytime to blue dusk">')+btn('Preview regeneration','ai-preview',true,!!state.draft)+block():'')+(state.tool==='Layers'?'<h3>Layers</h3>'+layerList():'')+'</div></section>'.replace('</div></section>',''))+card('<div class="row">'+btn('Design','tool:Text')+btn('Layers','tool:Layers')+btn('History','tool:History')+'</div>'+(state.tool==='Layers'?layerList():state.tool==='History'?'<p>'+state.history.length+' applied edits</p>':state.tool==='Layout'?'<h3>Change layout</h3>'+btn('Headline-led','layout:0')+btn('Editorial','layout:2'):state.tool==='AI edit'?layerList():inspector()))+'</div>'+footer(btn('Back to directions','directions'),btn('Save draft','save')+btn('Continue to export','export',true,!!state.draft));
  if(p==='export')return '<div class="grid">'+card('<h2>Choose output sizes</h2><div class="stack">'+sizes.map(([n,w,h],i)=>chip(n+' · '+w+' × '+h,'size',i,state.outputs.includes(i))).join('')+'</div>'+(cover().layers.some(l=>l.id==='title')?chip('Sync text across sizes','sync','yes',state.sync):'')+'<p>PNG · Selected sizes export together as a ZIP.</p>')+card('<h2>Your cover set</h2><div class="three">'+state.outputs.map(i=>'<div>'+preview('output',i)+'<h3>'+sizes[i][0]+'</h3><small>'+sizes[i][1]+' × '+sizes[i][2]+'</small>'+(state.sync||!cover().layers.some(l=>l.id==='title')?'':field('Title','<input type="text" name="override" data-id="'+i+'" maxlength="72" value="'+esc(outputDesign(i).layers.find(l=>l.id==='title').text)+'">'))+'</div>').join('')+'</div>'+block())+'</div>'+footer(btn('Back to edit','edit'),btn('Export covers','download',true,!state.outputs.length));
@@ -160,26 +160,56 @@ function render(){
  root.innerHTML=(title?'<section class="banner"><div><small>CREATE / FROM REFERENCES</small><h1>'+title+'</h1><p>'+desc+'</p></div><div class="steps">'+steps.map((n,i)=>'<span class="'+(i===active?'active':'')+'">0'+(i+1)+' · '+n+'</span>').join('')+'</div></section>':'')+screen(p);
  paint();
  if(p==='breakdown')renderPalettes();
+ if(p==='generating')updateGeneration();
 }
 function mutate(fn){
  state.history.push(clone(cover()));state.redo=[];state.draft=null;fn(cover());render();
 }
+function generationScreen(){
+ const steps=['Apply your style recipe','Build layouts and typography','Adapt the image and title','Prepare editable layers'];
+ return '<div class="generation-grid"><section class="card generation-sidebar"><div class="inspiration-heading"><span>✧</span><h2>Your style, taking shape.</h2><p>We will keep your content and selected features.</p></div><h2>Generation progress</h2><strong id="ready-count" aria-live="polite">0 of 3 ready</strong><small>Example mode · preparing editable design options</small><progress id="progress" max="3" value="0"></progress><ol class="generation-checks">'+steps.map((step,i)=>'<li data-check="'+i+'"><span>0'+(i+1)+'</span>'+step+'</li>').join('')+'</ol><small class="generation-note">You can return to your recipe without losing your choices.</small></section><section class="card"><h2>Three directions in progress</h2><p>Different layouts, one creative brief.</p><div class="three generation-cards">'+['Headline-led','Collage','Editorial'].map((n,i)=>'<article class="generation-option"><div class="generation-image"><div class="generation-skeleton" aria-hidden="true"><i></i><i></i><i></i><i></i></div><canvas hidden data-ready="'+i+'" aria-label="Direction '+String.fromCharCode(65+i)+'"></canvas></div><h3>'+String.fromCharCode(65+i)+' · '+n+'</h3><small id="progress-'+i+'" class="generation-status">Queued</small></article>').join('')+'</div><div class="generation-recipe"><h3>Your recipe is applied</h3><div class="chips">'+state.tags.map(t=>'<span class="chip">'+esc(t)+' ✓</span>').join('')+'</div></div></section></div>'+footer('<div class="row">'+btn('Back to recipe','cancel-recipe')+'<small>Generation is in progress. Your choices are saved.</small></div>',btn('Cancel','cancel-generation')+btn('Generating…','waiting',false,true));
+}
+let generationRun;
+function updateGeneration(){
+ if(!generationRun)return;
+ const {ready,replace}=generationRun;
+ const status=$('#ready-count');
+ if(!status)return;
+ status.textContent=ready.size+' of 3 ready';
+ $('#progress').value=ready.size;
+ const active=replace.find(i=>!ready.has(i));
+ for(let i=0;i<3;i++){
+  const label=$('#progress-'+i), canvas=document.querySelector('[data-ready="'+i+'"]');
+  label.textContent=ready.has(i)?'Ready':i===active?'Designing…':'Queued';
+  label.dataset.status=ready.has(i)?'ready':i===active?'active':'queued';
+  canvas.parentElement.dataset.status=label.dataset.status;
+  if(ready.has(i)&&canvas.hidden){canvas.hidden=false;canvas.previousElementSibling.hidden=true;draw(canvas,ready.get(i),210,280)}
+ }
+ const completed=Math.min(4,1+ready.size);
+ for(const [i,li] of [...root.querySelectorAll('[data-check]')].entries()){
+  li.dataset.status=i<completed?'ready':i===completed?'active':'queued';
+  li.firstElementChild.textContent=i<completed?'✓':i===completed?'···':'0'+(i+1);
+ }
+}
 function presetGeneration(replace){
- clearInterval(progressTimer);go('generating');
-let done=0;
+ clearInterval(progressTimer);
+ const run={replace,ready:new Map(state.dirs.flatMap((d,i)=>d&&!replace.includes(i)?[[i,d]]:[]))};
+ generationRun=run;
+ go('generating');
+ let next=0;
  progressTimer=setInterval(()=>{
-  if(location.hash!=='#generating'){clearInterval(progressTimer);return}
-  document.querySelector('#progress-'+replace[done])?.replaceChildren('Ready');
-  const i=replace[done], target=document.querySelector('[data-ready="'+i+'"]');
-  if(target){target.hidden=false;draw(target,makeCover(i,(state.dirs[i]?.round??-1)+1),210,280)}
-  done++;
-  if($('#progress'))$('#progress').value=done;
-  if(done===replace.length){
-   clearInterval(progressTimer);
-   for(const i of replace)state.dirs[i]=makeCover(i,(state.dirs[i]?.round??-1)+1);
-   state.history=[];state.redo=[];state.draft=null;go('directions');
+  if(location.hash!=='#generating'||generationRun!==run){clearInterval(progressTimer);return}
+  if(next<replace.length){
+   const i=replace[next++];
+   run.ready.set(i,makeCover(i,(state.dirs[i]?.round??-1)+1));
+   updateGeneration();
+   return;
   }
- },540);
+  clearInterval(progressTimer);
+  for(const i of replace)state.dirs[i]=run.ready.get(i);
+  generationRun=null;
+  state.history=[];state.redo=[];state.draft=null;go('directions');
+ },460);
 }
 function showRegenerate(){
  dialog.innerHTML='<h2>Keep any of these covers?</h2><p>Select up to two covers to keep. The rest will be regenerated.</p><div class="three">'+state.dirs.map((_,i)=>'<div>'+preview('direction',i)+chip('Keep '+String.fromCharCode(65+i),'keep',i)+'</div>').join('')+'</div>'+footer(btn('Cancel','close'),btn('Regenerate 3 covers','confirm-regen',true));
