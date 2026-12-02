@@ -1,0 +1,294 @@
+const $=s=>document.querySelector(s);
+const root=$('#app'), dialog=$('#dialog');
+const dims=['Colour','Typography','Composition','Mood','Image treatment'];
+const presets=[['Warm tones','Purple colour','Vivid accent'],['Large title','Bold type','Editorial serif'],['Centred','Collage','Split layout'],['Playful','Cozy','Quiet'],['Soft light','Film grain','High contrast']];
+const sizes=[['Rednote',1080,1440],['TikTok',1080,1920],['Bilibili',1146,717],['WeChat Article',900,383]];
+const names=['Headline-led','Warm collage','Editorial'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+const clone=x=>structuredClone(x);
+const state={refs:[],groups:presets.map((tags,i)=>({dimension:dims[i],tags})),tags:[],weights:[40,90,90,70,35],title:'',photo:'',dirs:[],selected:0,layer:'title',tool:'Text',history:[],redo:[],outputs:[0,1,2],sync:true,overrides:{},example:true,notes:'',preferences:[],ai:'',draft:null};
+let epoch=0, progressTimer;
+const pages=['home','references','breakdown','recipe','generating','directions','edit','export','complete','projects','kits','kit'];
+const descriptions={references:['Choose reference covers','Upload 1–3 covers whose visual style you would like to explore.'],breakdown:['Understand the visual style','Review the suggested features and choose what to bring into your own cover.'],recipe:['Build your style recipe','Fine-tune the features you selected and preview how they influence your cover.'],generating:['Creating your cover directions','Your style recipe is being translated into three editable design directions.'],directions:['Choose your favourite direction','Pick one of three designs. Every cover stays editable.'],edit:['Fine-tune your cover','Edit text, images and layout to make it your own.'],export:['Adapt & export your cover','Create platform-specific sizes while keeping your visual style consistent.'],complete:['Your covers are ready','A single style, adapted for wherever you publish.']};
+const btn=(label,action,primary=false,disabled=false)=>'<button type="button" data-action="'+action+'" class="'+(primary?'primary':'')+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+const card=(body)=>'<section class="card">'+body+'</section>';
+const field=(label,body)=>'<label class="field">'+label+body+'</label>';
+const chip=(text,name,value,checked=false)=>'<label class="chip"><input type="checkbox" name="'+name+'" value="'+esc(value)+'" '+(checked?'checked':'')+'>'+esc(text)+'</label>';
+const preview=(kind,id=0)=>'<div class="preview"><canvas data-kind="'+kind+'" data-id="'+id+'" aria-label="Cover preview"></canvas></div>';
+const cover=()=>state.dirs[state.selected];
+const go=p=>{if(location.hash==='#'+p)render();else location.hash='#'+p};
+const block=()=>'<p class="error" id="error" role="status"></p>';
+const footer=(back,next)=>'<footer>'+back+'<div class="row">'+next+'</div></footer>';
+const hasPhoto=()=>state.photo||'';
+const posters=['1722','1723','1724','1725','1726','1727'].map(id=>'poster-'+id+'.png');
+function makeCover(i,round=0){
+ if(state.example&&state.posterDemo){
+  const offset=state.tags.includes('Collage')?1:state.tags.includes('Editorial serif')?2:0;
+  return {variant:i,round,layers:[{id:'background',name:'Cover artwork',kind:'image',src:posters[(i+offset+round*3)%posters.length],x:0,y:0,w:1,h:1,visible:true,locked:false,tone:0,poster:true}]};
+ }
+ const rank=i===0&&state.tags.includes('Collage')?1:i===1&&state.tags.includes('Collage')?0:i;
+ const [colour,type,composition,mood,treatment]=state.weights.map(n=>n/100);
+ const accent=colour>.2&&state.tags.includes('Purple colour')?'#d5a8f3':colour>.2&&state.tags.includes('Warm tones')?'#fff0b2':'#f8f4ff';
+ const base=state.photo||(['day.jpg','blossom.jpg','picnic.jpg'][(rank+round)%3]);
+ const centred=rank===2||(composition>.55&&state.tags.includes('Centred'));
+ return {variant:rank,round,layers:[
+  {id:'background',name:'Background',kind:'image',src:base,x:0,y:0,w:1,h:1,visible:true,locked:false,tone:0,contrast:state.tags.includes('High contrast')?1+treatment*.4:1,saturation:state.tags.includes('Playful')?1+mood*.18:1},
+  ...(rank===1||hasPhoto()?[{id:'photo',name:'Photo',kind:'image',src:state.photo||'picnic.jpg',x:.07,y:.60,w:.31,h:.31,visible:true,locked:false}]:[]),
+  {id:'title',name:'Main title',kind:'text',text:state.title||'A little escape',x:.08,y:rank===2?.18:.11,w:.84,size:.09+(state.tags.includes('Large title')?type*.045:.022),font:rank===2||type>.55&&state.tags.includes('Editorial serif')?'Georgia':'system-ui',weight:rank===2?600:900,color:accent,align:centred?'center':'left',visible:true,locked:false},
+  {id:'subtitle',name:'Subtitle',kind:'text',text:'WEEKEND DIARY',x:.08,y:rank===1?.91:.055,w:.84,size:.034,font:'system-ui',weight:650,color:'#ffffff',align:rank===2?'center':'left',visible:true,locked:false}
+ ]};
+}
+const images=new Map();
+function img(src){
+ if(!images.has(src))images.set(src,new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=reject;i.src=src}));
+ return images.get(src);
+}
+async function draw(canvas,design,w,h){
+ canvas.width=w;canvas.height=h;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#eadff7';ctx.fillRect(0,0,w,h);
+ for(const layer of design.layers){
+  if(!layer.visible)continue;
+  const x=layer.x*w,y=layer.y*h, width=layer.w*w;
+  if(layer.kind==='image'){
+   let source;try{source=await img(layer.src)}catch{continue}
+   const height=layer.h*h,scale=(layer.poster?Math.min:Math.max)(width/source.width,height/source.height);
+   ctx.save();ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip();
+   ctx.filter=(layer.tone?'brightness(0.62) hue-rotate(17deg) ':'')+'saturate('+(layer.saturation??1)+') contrast('+(layer.contrast??1)+')';
+   ctx.drawImage(source,x+(width-source.width*scale)/2,y+(height-source.height*scale)/2,source.width*scale,source.height*scale);ctx.restore();
+   if(layer.poster)continue;
+   if(layer.id==='background'){const grad=ctx.createLinearGradient(0,0,0,h*.72);grad.addColorStop(0,'#201128a8');grad.addColorStop(1,'#20112800');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h)}
+   else{ctx.strokeStyle='#fff7e9';ctx.lineWidth=w*.012;ctx.strokeRect(x,y,width,height)}
+  }else{
+   const size=w*layer.size;ctx.font=layer.weight+' '+size+'px '+layer.font;ctx.fillStyle=layer.color;ctx.textBaseline='top';ctx.textAlign=layer.align;
+   ctx.shadowColor='#21132ccc';ctx.shadowBlur=size*.15;ctx.shadowOffsetY=size*.045;
+   let line='', lineY=y;const anchor=layer.align==='center'?x+width/2:layer.align==='right'?x+width:x;
+   for(const char of layer.text){if(char==='\n'||(line&&ctx.measureText(line+char).width>width)){ctx.fillText(line.trim(),anchor,lineY);lineY+=size*1.12;line=''}if(char!=='\n')line+=char}
+   ctx.fillText(line.trim(),anchor,lineY);ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  }
+ }
+ return canvas;
+}
+function outputDesign(index){
+ const design=clone(cover());
+ const title=design.layers.find(l=>l.id==='title');
+ if(!title)return design;
+ if(sizes[index][1]>sizes[index][2]){title.y=.18;title.w=.55;title.size*=.75}
+ if(!state.sync&&index in state.overrides)title.text=state.overrides[index];
+ return design;
+}
+function paint(container=root){
+ for(const c of container.querySelectorAll('canvas')){
+  const i=Number(c.dataset.id),kind=c.dataset.kind;
+  if(kind==='output')draw(c,outputDesign(i),...sizes[i].slice(1));
+  if(kind==='direction'&&state.dirs[i])draw(c,state.dirs[i],420,560);
+  if(kind==='recipe')draw(c,makeCover(0),420,560);
+  if(kind==='edit'&&cover())draw(c,state.draft?.design||cover(),540,720);
+ }
+}
+async function renderPalettes(){
+ for(const [i,ref] of state.refs.entries()){
+  const row=document.querySelector('[data-palette="'+i+'"]');if(!row)continue;
+  try{
+   const source=await img(ref.src),c=document.createElement('canvas');c.width=c.height=72;
+   const ctx=c.getContext('2d');ctx.drawImage(source,0,0,72,72);
+   const data=ctx.getImageData(0,0,72,72).data,bins=new Map();
+   for(let j=0;j<data.length;j+=4){if(data[j+3]<128)continue;const r=data[j],g=data[j+1],b=data[j+2],key=[r>>5,g>>5,b>>5].join(',');const v=bins.get(key)||[0,0,0,0];v[0]++;v[1]+=r;v[2]+=g;v[3]+=b;bins.set(key,v)}
+   row.innerHTML=[...bins.values()].sort((a,b)=>b[0]-a[0]).slice(0,5).map(([n,...rgb])=>{const hex='#'+rgb.map(v=>Math.round(v/n).toString(16).padStart(2,'0')).join('');return '<span style="--swatch:'+hex+'" title="'+hex+'" aria-label="'+hex+'"></span>'}).join('');
+  }catch{row.textContent='Palette unavailable'}
+ }
+}
+function paletteMarkup(){
+ return '<div class="reference-palettes">'+state.refs.map((_,i)=>'<div class="row"><small>Reference '+String(i+1).padStart(2,'0')+'</small><div class="swatches" data-palette="'+i+'"></div></div>').join('')+'</div>';
+}
+function layerList(){
+ return '<div class="stack">'+cover().layers.slice().reverse().map(l=>'<div class="layer '+(l.id===state.layer?'selected':'')+'"><div class="layer-name">'+btn(esc(l.name),'layer:'+l.id)+(l.locked?' <small>Locked</small>':'')+'</div><div class="row layer-actions">'+btn(l.visible?'Hide':'Show','visible:'+l.id)+btn(l.locked?'Unlock':'Lock','lock:'+l.id)+btn('Up','order:'+l.id+':1',false,l.locked)+btn('Down','order:'+l.id+':-1',false,l.locked)+'</div></div>').join('')+'</div>';
+}
+function inspector(){
+ const l=cover().layers.find(x=>x.id===state.layer)||cover().layers.at(-1);
+ const lock=l.locked?'disabled':'';
+ const input=(k,val,type='text',extra='')=>'<input name="property" data-key="'+k+'" type="'+type+'" value="'+esc(val)+'" '+lock+' '+extra+'>';
+ const choice=(k,opts)=>'<select name="property" data-key="'+k+'" '+lock+'>'+opts.map(v=>'<option '+(String(l[k])===String(v)?'selected':'')+'>'+v+'</option>').join('')+'</select>';
+ return '<h3>'+esc(l.name)+'</h3>'+(l.locked?'<p>Unlock this layer to make changes.</p>':'')+(l.kind==='text'?field('Content',input('text',l.text,'text','maxlength="72"'))+field('Font family',choice('font',['system-ui','Georgia','serif','monospace']))+field('Weight',choice('weight',[400,600,650,700,900]))+field('Text size (%)',input('size',Math.round(l.size*100),'number','min="2" max="30"'))+field('Alignment',choice('align',['left','center','right']))+field('Text colour',input('color',l.color,'color')):'')+field('Horizontal position (%)',input('x',Math.round(l.x*100),'number','min="-50" max="100"'))+field('Vertical position (%)',input('y',Math.round(l.y*100),'number','min="-50" max="100"'))+btn('Reset element','reset',false,l.locked);
+}
+const demoProjects=[['Kyoto cover','Edit · step 4 of 5','kyoto'],['Lisbon cover','Edit · step 4 of 5','lisbon']];
+const styleKits=[['Warm Coastal Covers','6 rules · 8 covers','coastal',['Warm tones','Collage'],['#d89862','#3a5550','#dacbb0','#27262b']],['Film Grain Diary','4 rules · 3 covers','film',['Film grain','Editorial serif'],['#cba57d','#f2e9d8','#9dafa9','#423d36']],['Night Market Glow','7 rules · 7 covers','night',['Vivid accent','High contrast'],['#ff6029','#cf2534','#f4c166','#281d30']]];
+let selectedKit=0;
+function savedDraft(){try{return JSON.parse(localStorage.getItem('coverix-draft'))}catch{return null}}
+function projectCards(){
+ const local=savedDraft();
+ const rows=local?.dirs?.length?[[local.title||'Untitled cover','Saved draft · Edit','kyoto','edit'],...demoProjects]:demoProjects;
+ return rows.map(([title,sub,asset],i)=>'<button class="project-mini" data-action="open-project:'+((local?.dirs?.length)?i-1:i)+'"><img src="home-'+asset+'.png" alt=""><span><strong>'+esc(title)+'</strong><small>'+sub+'</small></span><span aria-hidden="true">→</span></button>').join('');
+}
+function kitCards(){
+ return styleKits.map(([title,sub,asset,tags,colors],i)=>'<button class="kit-mini" data-action="open-kit:'+i+'"><div class="kit-image"><img src="home-'+asset+'.png" alt=""><div class="mini-palette">'+colors.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div><strong>'+title+'</strong><small>'+sub+'</small></button>').join('');
+}
+function homeCollections(){
+ return '<div class="home-collections"><section><div class="collection-heading"><h2>Recent projects</h2><a href="#projects">See all projects →</a></div><div class="project-grid">'+projectCards()+'</div></section><section><div class="collection-heading"><h2>Your style kits</h2><a href="#kits">All kits →</a></div><div class="kit-grid">'+kitCards()+'</div></section></div>';
+}
+function screen(p){
+ if(p==='projects')return '<h1>Projects</h1><div class="project-grid">'+projectCards()+'</div>';
+ if(p==='kits')return '<h1>Style kits</h1><div class="kit-grid">'+kitCards()+'</div>';
+ if(p==='kit'){const [title,sub,asset,tags]=styleKits[selectedKit];return card('<h1>'+title+'</h1><p>'+sub+'</p><img class="kit-detail-art" src="home-'+asset+'.png" alt=""><div class="chips">'+tags.map(t=>'<span class="chip">'+t+'</span>').join('')+'</div>'+footer('<a class="btn" href="#kits">Back to kits</a>',btn('Use this style kit','use-kit',true)));}
+ if(p==='home')return '<section class="hero"><small>YOUR CREATIVE COVER STUDIO</small><h1>Good covers start<br><em>with your style.</em></h1><p>Choose a starting point, add your own content and create a style worth reusing.</p>'+btn('Create a cover','start',true)+' '+btn('Try example images','example')+'</section><h2>Four ways to make it yours.</h2><p>Pick the starting point that fits your creative process.</p><div class="four">'+['From references','From a Kit','From a template','Blank canvas'].map((n,i)=>{const art='<img src="figma-'+['references','kit','template','blank'][i]+'.png" alt="'+n+'">';return i?'<div class="feature" aria-disabled="true" title="Coming later">'+art+'</div>':'<button class="feature" type="button" data-action="start">'+art+'</button>'}).join('')+'</div>'+homeCollections();
+ if(p==='references'){
+  const tiles=Array.from({length:3},(_,i)=>state.refs[i]?'<div class="tile"><img src="'+esc(state.refs[i].src)+'" alt="Reference '+(i+1)+'"><div class="row"><b>Reference 0'+(i+1)+'</b>'+btn('×','remove:'+i)+'</div></div>':i===state.refs.length?'<div class="upload"><b>Upload a reference</b><small>JPG / PNG · up to 3 images</small><label class="btn primary">Browse files<input hidden type="file" id="refs" multiple accept="image/jpeg,image/png"></label><small>'+(3-i)+' more image'+(i===2?'':'s')+' allowed</small></div>':'<div class="tile"></div>').join('');
+  return '<div class="grid">'+card('<h2>Your reference images</h2><p>'+state.refs.length+' of 3 selected · JPG or PNG</p><div class="tiles">'+tiles+'</div><p class="notice">Choose covers with typography, composition or a mood you want to borrow.</p>'+block())+card('<div class="inspiration-heading"><span aria-hidden="true">✧</span><h2>Make inspiration yours.</h2><p>Help AI understand what caught your eye.</p></div><h3>What do you like?</h3><small>Optional · select features or describe them.</small><div class="chips">'+dims.slice(0,4).map(d=>chip(d,'preference',d,state.preferences.includes(d))).join('')+'</div>'+field('Your notes','<textarea id="notes" rows="4">'+esc(state.notes)+'</textarea>')+'<small>Only the visual style is analysed.</small>')+'</div>'+footer(btn('Back to home','home'),btn('Try example images','example')+btn('Analyse references','analyze',true,!state.refs.length));
+ }
+ if(p==='breakdown')return '<div class="grid equal">'+card('<h2>Reference covers</h2><div class="tiles">'+state.refs.map(r=>'<img class="photo" src="'+esc(r.src)+'" alt="Reference cover">').join('')+'</div><p class="notice">'+esc(state.analysisNote||'Select only the features you want to reuse.')+'</p>')+card('<h2>Visual breakdown</h2><p>Select the tags you want to keep. You can add your own.</p><small id="count">'+state.tags.length+' features selected</small>'+state.groups.map((g,i)=>'<h3 class="dimension-title">0'+(i+1)+' · '+esc(g.dimension)+'</h3><div class="chips">'+(i===0?paletteMarkup():'')+g.tags.map(t=>chip(t,'tag',t,state.tags.includes(t))).join('')+'</div>'+(g.evidence?'<small>'+esc(g.evidence)+'</small>':'')).join('')+'<div class="row"><input id="customTag" type="text" maxlength="30" placeholder="Custom tag">'+btn('Add custom tag','tag')+'</div>')+'</div>'+footer(btn('Back','references'),btn('Build style recipe','recipe',true));
+ if(p==='recipe')return '<div class="grid equal">'+card('<h2>Your selected features</h2><div class="chips">'+state.tags.map(t=>chip(t,'recipe-tag',t,true)).join('')+'</div><h2>Influence adjustment</h2><small>Subtle inspiration · closer to references</small>'+dims.map((d,i)=>field(d+' <output>'+state.weights[i]+'%</output>','<input type="range" name="weight" data-id="'+i+'" min="0" max="100" value="'+state.weights[i]+'">')).join(''))+card('<h2>Style preview</h2><small>Illustrative preview · your own content</small>'+preview('recipe')+'<form id="brief"><h3>Ready to create</h3>'+(state.posterDemo?'<p>Example covers use their original artwork and lettering.</p>':field('Cover title','<input type="text" name="title" required maxlength="72" value="'+esc(state.title)+'">')+field('Upload a photo (optional)','<input type="file" id="photo" accept="image/jpeg,image/png">')+(state.photo?'<div class="row"><img src="'+esc(state.photo)+'" alt="Cover photo" width="60">'+btn('Remove photo','remove-photo')+'</div>':'') )+block()+'</form>')+'</div>'+footer(btn('Back','breakdown'),'<button class="primary" form="brief">Generate covers</button>');
+ if(p==='generating')return card('<h2>Generation progress</h2><p>Applying your style recipe and preparing editable layers.</p><progress id="progress" max="3" value="0"></progress><div class="three">'+names.map((n,i)=>card('<h3>'+String.fromCharCode(65+i)+' · '+n+'</h3><small id="progress-'+i+'">Queued</small>')).join('')+'</div>')+footer(btn('Back to recipe','cancel-recipe'),btn('Cancel','cancel-generation'));
+ if(p==='directions')return '<div class="three">'+state.dirs.map((d,i)=>'<section class="card '+(i===state.selected?'selected':'')+'">'+preview('direction',i)+'<h3>'+String.fromCharCode(65+i)+' · '+names[d.variant]+'</h3><small>Editable draft · 3:4</small>'+btn(i===state.selected?'Selected':'Select','select:'+i,i===state.selected)+'</section>').join('')+'</div>'+footer(btn('Back to recipe','recipe'),btn('Regenerate','regenerate')+btn('Use '+String.fromCharCode(65+state.selected)+' &amp; edit','edit',true));
+ if(p==='edit')return '<div class="grid edit">'+card('<h2>Tools</h2><div class="stack">'+['Layout','Text','Image','Layers','AI edit'].map(n=>btn(n,'tool:'+n,state.tool===n)).join('')+'</div><p class="notice">Rednote · 3:4<br>1080 × 1440 px</p>')+card('<div class="row"><h2>Canvas</h2>'+btn('Undo','undo',false,!state.history.length)+btn('Redo','redo',false,!state.redo.length)+'</div>'+preview('edit')+(state.draft?'<p class="notice">Preview only</p><div class="row">'+btn('Cancel','cancel-preview')+btn('Apply','apply-preview',true)+'</div>':'')+(state.tool==='AI edit'?field('Describe a change','<input type="text" id="ai" value="'+esc(state.ai)+'" placeholder="e.g. change daytime to blue dusk">')+btn('Preview regeneration','ai-preview',true,!!state.draft)+block():'')+(state.tool==='Layers'?'<h3>Layers</h3>'+layerList():'')+'</div></section>'.replace('</div></section>',''))+card('<div class="row">'+btn('Design','tool:Text')+btn('Layers','tool:Layers')+btn('History','tool:History')+'</div>'+(state.tool==='Layers'?layerList():state.tool==='History'?'<p>'+state.history.length+' applied edits</p>':state.tool==='Layout'?'<h3>Change layout</h3>'+btn('Headline-led','layout:0')+btn('Editorial','layout:2'):state.tool==='AI edit'?layerList():inspector()))+'</div>'+footer(btn('Back to directions','directions'),btn('Save draft','save')+btn('Continue to export','export',true,!!state.draft));
+ if(p==='export')return '<div class="grid">'+card('<h2>Choose output sizes</h2><div class="stack">'+sizes.map(([n,w,h],i)=>chip(n+' · '+w+' × '+h,'size',i,state.outputs.includes(i))).join('')+'</div>'+(cover().layers.some(l=>l.id==='title')?chip('Sync text across sizes','sync','yes',state.sync):'')+'<p>PNG · Selected sizes export together as a ZIP.</p>')+card('<h2>Your cover set</h2><div class="three">'+state.outputs.map(i=>'<div>'+preview('output',i)+'<h3>'+sizes[i][0]+'</h3><small>'+sizes[i][1]+' × '+sizes[i][2]+'</small>'+(state.sync||!cover().layers.some(l=>l.id==='title')?'':field('Title','<input type="text" name="override" data-id="'+i+'" maxlength="72" value="'+esc(outputDesign(i).layers.find(l=>l.id==='title').text)+'">'))+'</div>').join('')+'</div>'+block())+'</div>'+footer(btn('Back to edit','edit'),btn('Export covers','download',true,!state.outputs.length));
+ return card('<h2>Export complete</h2><p>'+state.outputs.length+' PNG covers downloaded as a ZIP.</p><div class="three">'+state.outputs.map(i=>'<div>'+preview('output',i)+'<h3>'+sizes[i][0]+'</h3><small>'+sizes[i][1]+' × '+sizes[i][2]+'</small></div>').join('')+'</div>')+footer(btn('Back to export','export'),btn('Create another','start',true));
+}
+function render(){
+ let p=location.hash.slice(1)||'home';if(!pages.includes(p))p='home';
+ if(['directions','edit','export','complete'].includes(p)&&!cover())p='references';
+ const [title,desc]=descriptions[p]||[];
+ for(const tab of document.querySelectorAll('[data-nav]')){if(tab.dataset.nav===(p==='home'?'home':p==='projects'?'projects':p==='kits'||p==='kit'?'kits':'create'))tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current')}
+ const steps=pages.indexOf(p)<4?['Choose references','AI breakdown','Style recipe']:['Directions','Edit','Export'];
+ const active=p==='generating'?0:p==='complete'?2:pages.indexOf(p)<4?pages.indexOf(p)-1:pages.indexOf(p)-5;
+ root.innerHTML=(title?'<section class="banner"><div><small>CREATE / FROM REFERENCES</small><h1>'+title+'</h1><p>'+desc+'</p></div><div class="steps">'+steps.map((n,i)=>'<span class="'+(i===active?'active':'')+'">0'+(i+1)+' · '+n+'</span>').join('')+'</div></section>':'')+screen(p);
+ paint();
+ if(p==='breakdown')renderPalettes();
+}
+function mutate(fn){
+ state.history.push(clone(cover()));state.redo=[];state.draft=null;fn(cover());render();
+}
+function presetGeneration(replace){
+ clearInterval(progressTimer);go('generating');
+let done=0;
+ progressTimer=setInterval(()=>{
+  if(location.hash!=='#generating'){clearInterval(progressTimer);return}
+  document.querySelector('#progress-'+replace[done])?.replaceChildren('Ready');
+  done++;
+  if($('#progress'))$('#progress').value=done;
+  if(done===replace.length){
+   clearInterval(progressTimer);
+   for(const i of replace)state.dirs[i]=makeCover(i,(state.dirs[i]?.round??-1)+1);
+   state.history=[];state.redo=[];state.draft=null;go('directions');
+  }
+ },330);
+}
+function showRegenerate(){
+ dialog.innerHTML='<h2>Keep any of these covers?</h2><p>Select up to two covers to keep. The rest will be regenerated.</p><div class="three">'+state.dirs.map((_,i)=>'<div>'+preview('direction',i)+chip('Keep '+String.fromCharCode(65+i),'keep',i)+'</div>').join('')+'</div>'+footer(btn('Cancel','close'),btn('Regenerate 3 covers','confirm-regen',true));
+ dialog.showModal();paint(dialog);
+}
+function fileData(file){
+ return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});
+}
+const validFile=f=>['image/png','image/jpeg'].includes(f.type)&&f.size<=8*1024*1024;
+function error(message){const node=$('#error');if(node)node.textContent=message;else alert(message)}
+async function analyze(button){
+ if(!state.refs.length)return;
+ const fallback=()=>presets.map((tags,i)=>({dimension:dims[i],tags}));
+ state.groups=fallback();state.analysisNote='Example analysis · select the style features to keep.';
+ state.tags=state.groups.flatMap(g=>g.tags.slice(0,1));go('breakdown');
+}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-action]');if(!b)return;
+ const [action,arg,delta]=b.dataset.action.split(':');
+ if(action==='open-project'){
+  const local=+arg===-1?savedDraft():null;
+  if(local?.dirs?.length){Object.assign(state,local,{draft:null});return go('edit')}
+  state.posterDemo=false;
+  const [title,,asset]=demoProjects[+arg];
+  Object.assign(state,{title:title.replace(/ cover$/,''),photo:'',dirs:[],selected:0,history:[],redo:[],draft:null,layer:'title',tool:'Text',tags:[],overrides:{}});
+  state.dirs=[0,1,2].map(i=>makeCover(i));
+  state.dirs[0].layers[0].src=asset==='kyoto'?'kyoto.png':'home-lisbon.png';
+  return go('edit');
+ }
+ if(action==='open-kit'){selectedKit=+arg;return go('kit')}
+ if(action==='use-kit'){
+  const tags=styleKits[selectedKit][3];
+  Object.assign(state,{refs:[],title:'',photo:'',dirs:[],selected:0,history:[],redo:[],draft:null,tags:[...tags],overrides:{},example:true,posterDemo:false});
+  return go('recipe');
+ }
+ if(action==='start'){epoch++;state.refs=[];state.title='';state.photo='';state.dirs=[];state.selected=0;state.layer='title';state.tool='Text';state.history=[];state.redo=[];state.outputs=[0,1,2];state.sync=true;state.overrides={};state.notes='';state.preferences=[];state.draft=null;state.example=false;state.posterDemo=false;return go('references')}
+ if(action==='example'){Object.assign(state,{refs:posters.slice(0,2).map(src=>({src})),title:'',photo:'',selected:0,dirs:[],history:[],redo:[],draft:null,layer:'background',posterDemo:true,example:true,overrides:{},sync:true});return go('references')}
+ if(action==='remove'){state.refs.splice(+arg,1);return render()}
+ if(action==='analyze')return analyze(b);
+ if(action==='tag'){const text=$('#customTag').value.trim();if(text&&!state.groups.some(g=>g.tags.includes(text))){state.groups.at(-1).tags.push(text);state.tags.push(text);render()}return}
+ if(action==='remove-photo'){state.photo='';return render()}
+ if(action==='cancel-generation'||action==='cancel-recipe'){epoch++;clearInterval(progressTimer);return go(action==='cancel-recipe'||!state.dirs.length?'recipe':'directions')}
+ if(action==='select'){if(state.selected!==+arg){state.selected=+arg;state.history=[];state.redo=[];state.draft=null}return render()}
+ if(action==='regenerate')return showRegenerate();
+ if(action==='close')return dialog.close();
+ if(action==='confirm-regen'){const keep=[...dialog.querySelectorAll('[name=keep]:checked')].map(x=>+x.value);dialog.close();return presetGeneration([0,1,2].filter(i=>!keep.includes(i)))}
+ if(action==='tool'){state.tool=arg;return render()}
+ if(action==='layer'){state.layer=arg;return render()}
+ if(action==='layout')return mutate(d=>{const l=d.layers.find(x=>x.id==='title');if(l&&!l.locked){l.align=arg==='2'?'center':'left';l.y=arg==='2'?.18:.11}});
+ if(action==='visible'||action==='lock'||action==='order')return mutate(d=>{
+  const index=d.layers.findIndex(l=>l.id===arg),l=d.layers[index];
+  if(action==='visible')l.visible=!l.visible;
+  if(action==='lock')l.locked=!l.locked;
+  if(action==='order'&&!l.locked&&d.layers[index+Number(delta)]){[d.layers[index],d.layers[index+Number(delta)]]=[d.layers[index+Number(delta)],d.layers[index]]}
+ });
+ if(action==='reset')return mutate(d=>{const i=d.layers.findIndex(l=>l.id===state.layer),l=makeCover(d.variant,d.round).layers.find(x=>x.id===state.layer);if(i>=0&&l&&!d.layers[i].locked)d.layers[i]=l});
+ if(action==='undo'||action==='redo'){
+  const from=action==='undo'?state.history:state.redo,to=action==='undo'?state.redo:state.history;
+  if(from.length){to.push(clone(cover()));state.dirs[state.selected]=from.pop();state.draft=null;render()}return
+ }
+ if(action==='ai-preview'){
+  const design=clone(cover()),l=design.layers.find(x=>x.id===state.layer);
+  if(!l||l.locked)return error('Select and unlock one layer first.');
+  if(!state.ai.trim())return error('Describe the change first.');
+  if(l.kind==='text'){if(/bold/i.test(state.ai))l.weight=900;else if(/larger|bigger/i.test(state.ai))l.size=Math.min(.3,l.size*1.25);else{const rewrite=state.ai.match(/^(?:change text to|replace with|rewrite as)\s+(.+)/i);if(!rewrite)return error('Example edit supports “make it bolder”, “make it larger” or “replace with …”.');l.text=rewrite[1].slice(0,72)}}
+  else if(l.id==='background'){
+   if(/dusk|night|evening|暮色|夜景/i.test(state.ai))l.tone=1;
+   else if(/day|bright|白天|明亮/i.test(state.ai))l.tone=0;
+   else return error('Example edit supports a daytime or dusk background.');
+  }
+  else l.src=l.src==='picnic.jpg'?'blossom.jpg':'picnic.jpg';
+  state.draft={design,id:state.layer};return render();
+ }
+ if(action==='cancel-preview'){state.draft=null;return render()}
+ if(action==='apply-preview'){const next=state.draft?.design;if(next)return mutate(d=>{d.layers=next.layers});return}
+ if(action==='save'){try{localStorage.setItem('coverix-draft',JSON.stringify(state));b.textContent='Draft saved'}catch{error('Browser storage is full.')}return}
+ if(action==='download'){b.disabled=true;try{await download();go('complete')}catch{error('Could not export your covers. Please try again.');b.disabled=false}return}
+ if(pages.includes(action)){state.draft=null;go(action)}
+});
+document.addEventListener('input',e=>{
+ const t=e.target;
+ if(t.id==='notes')state.notes=t.value;
+ if(t.id==='ai')state.ai=t.value;
+ if(t.name==='title'){state.title=t.value;paint()}
+ if(t.name==='weight'){state.weights[+t.dataset.id]=+t.value;t.parentElement.querySelector('output').value=t.value+'%'}
+});
+document.addEventListener('change',async e=>{
+ const t=e.target;
+ if(t.id==='refs'||t.id==='photo'){
+  const files=[...t.files];if(!files.length)return;
+  const room=t.id==='refs'?3-state.refs.length:1;
+  if(files.length>room||files.some(f=>!validFile(f))){t.value='';return error('Choose up to '+room+' JPG or PNG file(s), max 8 MB each.')}
+  try{const urls=await Promise.all(files.map(fileData));if(t.id==='refs'){state.example=false;state.posterDemo=false;state.refs.push(...urls.map(src=>({src})))}else state.photo=urls[0];render()}catch{error('Could not read the image.')}return
+ }
+ if(t.name==='preference')state.preferences=t.checked?[...state.preferences,t.value]:state.preferences.filter(d=>d!==t.value);
+ if(t.name==='tag'||t.name==='recipe-tag'){state.tags=t.checked?[...new Set([...state.tags,t.value])]:state.tags.filter(x=>x!==t.value);if($('#count'))$('#count').textContent=state.tags.length+' features selected';if(t.name==='recipe-tag')render()}
+ if(t.name==='keep'){const checked=[...dialog.querySelectorAll('[name=keep]:checked')];if(checked.length>2)t.checked=false;const n=3-dialog.querySelectorAll('[name=keep]:checked').length;dialog.querySelector('[data-action=confirm-regen]').textContent='Regenerate '+n+' cover'+(n===1?'':'s')}
+ if(t.name==='size'){state.outputs=t.checked?[...state.outputs,+t.value].sort():state.outputs.filter(i=>i!==+t.value);render()}
+ if(t.name==='sync'){state.sync=t.checked;render()}
+ if(t.name==='override'){state.overrides[+t.dataset.id]=t.value;paint()}
+ if(t.name==='property'){const key=t.dataset.key,val=t.value;if(t.type==='number'&&!t.checkValidity()){render();return}mutate(d=>{const l=d.layers.find(x=>x.id===state.layer);if(l&&!l.locked)l[key]=['x','y','size'].includes(key)?Number(val)/100:key==='weight'?Number(val):val})}
+});
+document.addEventListener('submit',e=>{if(e.target.id==='brief'){e.preventDefault();if(!state.posterDemo&&!state.title.trim()){error('Enter a cover title first.');return}presetGeneration([0,1,2])}});
+window.addEventListener('hashchange',()=>{epoch++;if(location.hash!=='#generating')clearInterval(progressTimer);render();window.scrollTo(0,0)});
+async function download(){
+ const files=[];
+ for(const i of state.outputs){const [name,w,h]=sizes[i],c=document.createElement('canvas');await draw(c,outputDesign(i),w,h);const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));files.push([name+'.png',new Uint8Array(await blob.arrayBuffer())])}
+ const url=URL.createObjectURL(zip(files)),a=document.createElement('a');a.href=url;a.download='Coverix-covers.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+}
+function zip(files){
+ const chunks=[],central=[];let offset=0,centralSize=0;
+ const bytes=(n)=>new Uint8Array(n),view=b=>new DataView(b.buffer);
+ const crc=data=>{let n=-1;for(const x of data){n^=x;for(let j=0;j<8;j++)n=(n>>>1)^((n&1)?0xedb88320:0)}return (n^-1)>>>0};
+ for(const [name,data] of files){const key=new TextEncoder().encode(name),sum=crc(data),h=bytes(30),v=view(h),ch=bytes(46),cv=view(ch);
+ v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint32(14,sum,true);v.setUint32(18,data.length,true);v.setUint32(22,data.length,true);v.setUint16(26,key.length,true);
+ cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint32(16,sum,true);cv.setUint32(20,data.length,true);cv.setUint32(24,data.length,true);cv.setUint16(28,key.length,true);cv.setUint32(42,offset,true);
+ chunks.push(h,key,data);central.push(ch,key);offset+=h.length+key.length+data.length;centralSize+=ch.length+key.length}
+ const end=bytes(22),d=view(end);d.setUint32(0,0x06054b50,true);d.setUint16(8,files.length,true);d.setUint16(10,files.length,true);d.setUint32(12,centralSize,true);d.setUint32(16,offset,true);
+ return new Blob([...chunks,...central,end],{type:'application/zip'});
+}
+render();
