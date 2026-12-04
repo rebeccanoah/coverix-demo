@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s);
 const root=$('#app'), dialog=$('#dialog');
 const dims=['Colour','Typography','Composition','Mood','Image treatment'];
-const presets=[['Warm tones','Purple colour','Vivid accent'],['Large title','Bold type','Editorial serif'],['Centred','Collage','Split layout'],['Playful','Cozy','Quiet'],['Soft light','Film grain','High contrast']];
+const presets=[['Warm tones','Purple colour','Vivid accent'],['Large title','Bold type','Editorial serif'],['Centered portrait','Left subject','Right subject','Top title','Collage'],['Playful','Cozy','Quiet'],['Soft light','Film grain','High contrast']];
 const sizes=[['Rednote',1080,1440],['TikTok',1080,1920],['Bilibili',1146,717],['WeChat Article',900,383]];
 const names=['Headline-led','Warm collage','Editorial'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -30,8 +30,8 @@ function makeCover(i,round=0){
  const rank=i===0&&state.tags.includes('Collage')?1:i===1&&state.tags.includes('Collage')?0:i;
  const [colour,type,composition,mood,treatment]=state.weights.map(n=>n/100);
  const accent=colour>.2&&state.tags.includes('Purple colour')?'#d5a8f3':colour>.2&&state.tags.includes('Warm tones')?'#fff0b2':'#f8f4ff';
- const base=state.photo||(['day.jpg','blossom.jpg','picnic.jpg'][(rank+round)%3]);
- const centred=rank===2||(composition>.55&&state.tags.includes('Centred'));
+ const base=state.photo||state.kitArt||(['day.jpg','blossom.jpg','picnic.jpg'][(rank+round)%3]);
+ const centred=rank===2||(composition>.55&&state.tags.includes('Centered portrait'));
  return {variant:rank,round,layers:[
   {id:'background',name:'Background',kind:'image',src:base,x:0,y:0,w:1,h:1,visible:true,locked:false,tone:0,contrast:state.tags.includes('High contrast')?1+treatment*.4:1,saturation:state.tags.includes('Playful')?1+mood*.18:1},
   ...(rank===1||hasPhoto()?[{id:'photo',name:'Photo',kind:'image',src:state.photo||'picnic.jpg',x:.07,y:.60,w:.31,h:.31,visible:true,locked:false}]:[]),
@@ -105,6 +105,10 @@ async function renderPalettes(){
   }catch{row.textContent='Palette unavailable'}
  }
 }
+function compositionCard(t,i){
+ if(i>4)return chip(t,'tag',t,state.tags.includes(t));
+ return '<label class="composition-card"><input type="checkbox" name="tag" value="'+esc(t)+'" '+(state.tags.includes(t)?'checked':'')+'><span class="composition-icon c'+i+'" aria-hidden="true"><i></i><i></i><i></i></span><span>'+esc(t)+'</span><b aria-hidden="true">✓</b></label>';
+}
 function paletteMarkup(){
  return '<div class="reference-palettes">'+state.refs.map((_,i)=>'<div class="row"><small>Reference '+String(i+1).padStart(2,'0')+'</small><div class="swatches" data-palette="'+i+'"></div></div>').join('')+'</div>';
 }
@@ -122,10 +126,11 @@ const demoProjects=[['Kyoto cover','Edit · step 4 of 5','kyoto'],['Lisbon cover
 const styleKits=[['Warm Coastal Covers','6 rules · 8 covers','coastal',['Warm tones','Collage'],['#d89862','#3a5550','#dacbb0','#27262b']],['Film Grain Diary','4 rules · 3 covers','film',['Film grain','Editorial serif'],['#cba57d','#f2e9d8','#9dafa9','#423d36']],['Night Market Glow','7 rules · 7 covers','night',['Vivid accent','High contrast'],['#ff6029','#cf2534','#f4c166','#281d30']]];
 let selectedKit=0;
 function savedDraft(){try{return JSON.parse(localStorage.getItem('coverix-draft'))}catch{return null}}
+function projectAsset(asset){return asset==='kyoto'?'kyoto.png':asset==='lisbon'?'lisbon-cover.png':'poster-'+asset+'.png'}
 function projectCards(){
  const local=savedDraft();
  const rows=local?.dirs?.length?[[local.title||'Untitled cover','Saved draft · Edit','kyoto','edit'],...demoProjects]:demoProjects;
- return rows.map(([title,sub,asset],i)=>'<button class="project-mini" data-action="open-project:'+((local?.dirs?.length)?i-1:i)+'"><img src="'+(/^\d/.test(asset)?'poster-':'home-')+asset+'.png" alt=""><span><strong>'+esc(title)+'</strong><small>'+sub+'</small></span><span aria-hidden="true">→</span></button>').join('');
+ return rows.map(([title,sub,asset],i)=>'<button class="project-mini" data-action="open-project:'+((local?.dirs?.length)?i-1:i)+'"><img src="'+projectAsset(asset)+'" alt=""><span><strong>'+esc(title)+'</strong><small>'+sub+'</small></span><span aria-hidden="true">→</span></button>').join('');
 }
 function kitCards(){
  return styleKits.map(([title,sub,asset,tags,colors],i)=>'<button class="kit-mini" data-action="open-kit:'+i+'"><div class="kit-image"><img src="home-'+asset+'.png" alt=""><div class="mini-palette">'+colors.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div></div><strong>'+title+'</strong><small>'+sub+'</small></button>').join('');
@@ -142,8 +147,8 @@ function screen(p){
   const tiles=Array.from({length:3},(_,i)=>state.refs[i]?'<div class="tile"><img src="'+esc(state.refs[i].src)+'" alt="Reference '+(i+1)+'"><div class="row"><b>Reference 0'+(i+1)+'</b>'+btn('×','remove:'+i)+'</div></div>':i===state.refs.length?'<div class="upload"><b>Upload a reference</b><small>JPG / PNG · up to 3 images</small><label class="btn primary">Browse files<input hidden type="file" id="refs" multiple accept="image/jpeg,image/png"></label><small>'+(3-i)+' more image'+(i===2?'':'s')+' allowed</small></div>':'<div class="tile"></div>').join('');
   return '<div class="grid">'+card('<h2>Your reference images</h2><p>'+state.refs.length+' of 3 selected · JPG or PNG</p><div class="tiles">'+tiles+'</div><p class="notice">Choose covers with typography, composition or a mood you want to borrow.</p>'+block())+card('<div class="inspiration-heading"><span aria-hidden="true">✧</span><h2>Make inspiration yours.</h2><p>Help AI understand what caught your eye.</p></div><h3>What do you like?</h3><small>Optional · select features or describe them.</small><div class="chips">'+dims.slice(0,4).map(d=>chip(d,'preference',d,state.preferences.includes(d))).join('')+'</div>'+field('Your notes','<textarea id="notes" rows="4">'+esc(state.notes)+'</textarea>')+'<small>Only the visual style is analysed.</small>')+'</div>'+footer(btn('Back to home','home'),btn('Try example images','example')+btn('Analyse references','analyze',true,!state.refs.length));
  }
- if(p==='breakdown')return '<div class="grid equal">'+card('<h2>Reference covers</h2><div class="tiles">'+state.refs.map(r=>'<img class="photo" src="'+esc(r.src)+'" alt="Reference cover">').join('')+'</div><p class="notice">'+esc(state.analysisNote||'Select only the features you want to reuse.')+'</p>')+card('<h2>Visual breakdown</h2><p>Select the tags you want to keep. You can add your own.</p><small id="count">'+state.tags.length+' features selected</small>'+state.groups.map((g,i)=>'<h3 class="dimension-title">0'+(i+1)+' · '+esc(g.dimension)+'</h3><div class="chips">'+(i===0?paletteMarkup():'')+g.tags.map(t=>chip(t,'tag',t,state.tags.includes(t))).join('')+'</div>'+(g.evidence?'<small>'+esc(g.evidence)+'</small>':'')).join('')+'<div class="row"><input id="customTag" type="text" maxlength="30" placeholder="Custom tag">'+btn('Add custom tag','tag')+'</div>')+'</div>'+footer(btn('Back','references'),btn('Build style recipe','recipe',true));
- if(p==='recipe')return '<div class="grid equal recipe-grid">'+card('<h2>Your selected features</h2><small>Edit or remove any tag before generating.</small><div class="chips">'+state.tags.map(t=>chip(t,'recipe-tag',t,true)).join('')+'</div><hr><h2>Influence adjustment</h2><div class="recipe-scale"><small>Subtle inspiration</small><small>Closer to references</small></div>'+dims.map((d,i)=>field(d,'<output>'+state.weights[i]+'%</output><input type="range" name="weight" data-id="'+i+'" min="0" max="100" value="'+state.weights[i]+'">')).join(''))+card('<h2>Style preview</h2><small>Illustrative preview · your own content</small>'+(state.posterDemo?'<div class="preview recipe-art"><img src="poster-1722.png" alt="Wander More — Kyoto"></div>':preview('recipe'))+'<form id="brief" class="recipe-ready"><h3>✧ Ready to create</h3>'+(state.posterDemo?('<small>'+state.tags.length+' features · '+state.refs.length+' references · 5 adjustable dimensions</small>')+field('Cover title','<input type="text" name="title" value="WANDER MORE-KYOTO" readonly>'):field('Cover title','<input type="text" name="title" required maxlength="72" value="'+esc(state.title)+'">')+field('Upload a photo (optional)','<input type="file" id="photo" accept="image/jpeg,image/png">')+(state.photo?'<div class="row"><img src="'+esc(state.photo)+'" alt="Cover photo" width="60">'+btn('Remove photo','remove-photo')+'</div>':'') )+block()+'</form>')+'</div>'+footer(btn('Back','breakdown'),'<button class="primary" form="brief">Generate covers</button>');
+ if(p==='breakdown')return '<div class="grid equal">'+card('<h2>Reference covers</h2><div class="tiles">'+state.refs.map(r=>'<img class="photo" src="'+esc(r.src)+'" alt="Reference cover">').join('')+'</div><p class="notice">'+esc(state.analysisNote||'Select only the features you want to reuse.')+'</p>')+card('<h2>Visual breakdown</h2><p>Select the tags you want to keep. You can add your own.</p><small id="count">'+state.tags.length+' features selected</small>'+state.groups.map((g,i)=>'<h3 class="dimension-title">0'+(i+1)+' · '+esc(g.dimension)+'</h3><div class="chips">'+(i===0?paletteMarkup():'')+(g.dimension==='Composition'?'<div class="composition-grid">'+g.tags.map(compositionCard).join('')+'</div>':g.tags.map(t=>chip(t,'tag',t,state.tags.includes(t))).join(''))+'</div>'+(g.evidence?'<small>'+esc(g.evidence)+'</small>':'')).join('')+'<div class="row"><input id="customTag" type="text" maxlength="30" placeholder="Custom tag">'+btn('Add custom tag','tag')+'</div>')+'</div>'+footer(btn('Back','references'),btn('Build style recipe','recipe',true));
+ if(p==='recipe')return '<div class="grid equal recipe-grid">'+card('<h2>Your selected features</h2><small>Edit or remove any tag before generating.</small><div class="chips">'+state.tags.map(t=>chip(t,'recipe-tag',t,true)).join('')+'</div><hr><h2>Influence adjustment</h2><div class="recipe-scale"><small>Subtle inspiration</small><small>Closer to references</small></div>'+dims.map((d,i)=>field(d,'<output>'+state.weights[i]+'%</output><input type="range" name="weight" data-id="'+i+'" min="0" max="100" value="'+state.weights[i]+'">')).join(''))+card('<h2>Style preview</h2><small>Illustrative preview · your own content</small>'+(state.posterDemo?'<div class="preview recipe-art"><img src="poster-1722.png" alt="Wander More — Kyoto"></div>':state.kitArt?'<div class="preview recipe-art kit-recipe-art"><img src="'+esc(state.kitArt)+'" alt="Selected style kit"></div>':preview('recipe'))+'<form id="brief" class="recipe-ready"><h3>✧ Ready to create</h3>'+(state.posterDemo?('<small>'+state.tags.length+' features · '+state.refs.length+' references · 5 adjustable dimensions</small>')+field('Cover title','<input type="text" name="title" value="WANDER MORE-KYOTO" readonly>'):field('Cover title','<input type="text" name="title" required maxlength="72" value="'+esc(state.title)+'">')+field('Upload a photo (optional)','<input type="file" id="photo" accept="image/jpeg,image/png">')+(state.photo?'<div class="row"><img src="'+esc(state.photo)+'" alt="Cover photo" width="60">'+btn('Remove photo','remove-photo')+'</div>':'') )+block()+'</form>')+'</div>'+footer(btn('Back','breakdown'),'<button class="primary" form="brief">Generate covers</button>');
  if(p==='generating')return generationScreen();
  if(p==='directions')return '<div class="three">'+state.dirs.map((d,i)=>'<section class="card '+(i===state.selected?'selected':'')+'">'+preview('direction',i)+'<h3>'+String.fromCharCode(65+i)+' · '+names[d.variant]+'</h3><small>Editable draft · 3:4</small>'+btn(i===state.selected?'Selected':'Select','select:'+i,i===state.selected)+'</section>').join('')+'</div>'+footer(btn('Back to recipe','recipe'),btn('Regenerate','regenerate')+btn('Use '+String.fromCharCode(65+state.selected)+' &amp; edit','edit',true));
  if(p==='edit')return '<div class="grid edit">'+card('<h2>Tools</h2><div class="stack">'+['Layout','Text','Image','Layers','AI edit'].map(n=>btn(n,'tool:'+n,state.tool===n)).join('')+'</div><p class="notice">Rednote · 3:4<br>1080 × 1440 px</p>')+card('<div class="row"><h2>Canvas</h2>'+btn('Undo','undo',false,!state.history.length)+btn('Redo','redo',false,!state.redo.length)+'</div>'+preview('edit')+(state.draft?'<p class="notice">Preview only</p><div class="row">'+btn('Cancel','cancel-preview')+btn('Apply','apply-preview',true)+'</div>':'')+(state.tool==='AI edit'?field('Describe a change','<input type="text" id="ai" value="'+esc(state.ai)+'" placeholder="e.g. change daytime to blue dusk">')+btn('Preview regeneration','ai-preview',true,!!state.draft)+block():'')+(state.tool==='Layers'?'<h3>Layers</h3>'+layerList():'')+'</div></section>'.replace('</div></section>',''))+card('<div class="row">'+btn('Design','tool:Text')+btn('Layers','tool:Layers')+btn('History','tool:History')+'</div>'+(state.tool==='Layers'?layerList():state.tool==='History'?'<p>'+state.history.length+' applied edits</p>':state.tool==='Layout'?'<h3>Change layout</h3>'+btn('Headline-led','layout:0')+btn('Editorial','layout:2'):state.tool==='AI edit'?layerList():inspector()))+'</div>'+footer(btn('Back to directions','directions'),btn('Save draft','save')+btn('Continue to export','export',true,!!state.draft));
@@ -233,20 +238,21 @@ document.addEventListener('click',async e=>{
   const local=+arg===-1?savedDraft():null;
   if(local?.dirs?.length){Object.assign(state,local,{draft:null});return go('edit')}
   state.posterDemo=false;
+  state.kitArt='';
   const [title,,asset]=demoProjects[+arg];
   Object.assign(state,{title:title.replace(/ cover$/,''),photo:'',dirs:[],selected:0,history:[],redo:[],draft:null,layer:'title',tool:'Text',tags:[],overrides:{}});
   state.dirs=[0,1,2].map(i=>makeCover(i));
-  state.dirs[0].layers[0].src=asset==='kyoto'?'kyoto.png':asset==='lisbon'?'home-lisbon.png':'poster-'+asset+'.png';
+  state.dirs[0].layers[0].src=projectAsset(asset);
   return go('edit');
  }
  if(action==='open-kit'){selectedKit=+arg;return go('kit')}
  if(action==='use-kit'){
-  const tags=styleKits[selectedKit][3];
-  Object.assign(state,{refs:[],title:'',photo:'',dirs:[],selected:0,history:[],redo:[],draft:null,tags:[...tags],overrides:{},example:true,posterDemo:false});
+  const [,,asset,tags]=styleKits[selectedKit];
+  Object.assign(state,{refs:[],title:'',photo:'',dirs:[],selected:0,history:[],redo:[],draft:null,tags:[...tags],overrides:{},example:true,posterDemo:false,kitArt:'home-'+asset+'.png'});
   return go('recipe');
  }
- if(action==='start'){epoch++;state.refs=[];state.title='';state.photo='';state.dirs=[];state.selected=0;state.layer='title';state.tool='Text';state.history=[];state.redo=[];state.outputs=[0,1,2];state.sync=true;state.overrides={};state.notes='';state.preferences=[];state.draft=null;state.example=false;state.posterDemo=false;return go('references')}
- if(action==='example'){Object.assign(state,{refs:posters.slice(0,2).map(src=>({src})),title:'',photo:'',selected:0,dirs:[],history:[],redo:[],draft:null,layer:'background',posterDemo:true,example:true,overrides:{},sync:true});return go('references')}
+ if(action==='start'){state.kitArt='';epoch++;state.refs=[];state.title='';state.photo='';state.dirs=[];state.selected=0;state.layer='title';state.tool='Text';state.history=[];state.redo=[];state.outputs=[0,1,2];state.sync=true;state.overrides={};state.notes='';state.preferences=[];state.draft=null;state.example=false;state.posterDemo=false;return go('references')}
+ if(action==='example'){Object.assign(state,{refs:posters.slice(0,2).map(src=>({src})),title:'',photo:'',selected:0,dirs:[],history:[],redo:[],draft:null,layer:'background',posterDemo:true,kitArt:'',example:true,overrides:{},sync:true});return go('references')}
  if(action==='remove'){state.refs.splice(+arg,1);return render()}
  if(action==='analyze')return analyze(b);
  if(action==='tag'){const text=$('#customTag').value.trim();if(text&&!state.groups.some(g=>g.tags.includes(text))){state.groups.at(-1).tags.push(text);state.tags.push(text);render()}return}
