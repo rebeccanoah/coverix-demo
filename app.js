@@ -170,16 +170,19 @@ function homeCollections(){
 function illustrationCount(count){
  return '<small aria-live="polite">'+count+' / '+illustrationLimit+' illustrations uploaded</small>';
 }
+function imagePicker(id,label,{multiple=false,disabled=false,primary=false}={}){
+ return btn(label,'pick-image:'+id,primary,disabled)+'<input hidden type="file" id="'+id+'" accept="image/jpeg,image/png"'+(multiple?' multiple':'')+(disabled?' disabled':'')+'>';
+}
 function uploadArtwork(values=state,prefix='',remove='remove-art'){
  const files=illustrations(values), locked=values===state&&state.posterDemo;
- const background=field('Background image','<input type="file" id="'+prefix+'background-upload" accept="image/jpeg,image/png">')+(values.backgroundArt?'<div class="row"><img width="58" src="'+esc(values.backgroundArt)+'" alt="Background image">'+btn('Remove',remove+':backgroundArt')+'</div>':'');
- const upload=field('Illustrations','<input type="file" id="'+prefix+'illustration-upload" accept="image/jpeg,image/png" multiple'+(locked||files.length>=illustrationLimit?' disabled':'')+'>');
+ const background='<div class="field"><span>Background image</span>'+imagePicker(prefix+'background-upload',values.backgroundArt?'Replace image':'Choose image')+'</div>'+(values.backgroundArt?'<div class="row"><img width="58" src="'+esc(values.backgroundArt)+'" alt="Background image">'+btn('Remove',remove+':backgroundArt')+'</div>':'');
+ const upload='<div class="field"><span>Illustrations</span>'+imagePicker(prefix+'illustration-upload',files.length?'Add images':'Choose images',{multiple:true,disabled:locked||files.length>=illustrationLimit})+'</div>';
  return '<div class="asset-upload">'+background+'</div><div class="asset-upload">'+upload+illustrationCount(files.length)+(locked?'<small> · Preloaded for this example</small>':'')+files.map((src,i)=>'<div class="row"><img width="58" src="'+esc(src)+'" alt="Illustration '+(i+1)+'">'+(locked?'':btn('Remove',prefix+'remove-illustration:'+i))+'</div>').join('')+'</div>';
 }
 const editorIllustrationCount=()=>cover().layers.filter(l=>l.illustration||(l.id==='photo'&&l.contain)||l.id==='setup-illustration').length;
 function editorIllustrationUpload(){
  const count=editorIllustrationCount(), disabled=count>=illustrationLimit;
- return '<label class="btn">'+(disabled?'Illustration limit reached':'Upload images')+'<input type="file" id="canvas-image" accept="image/png,image/jpeg" multiple'+(disabled?' disabled':'')+'></label>'+illustrationCount(count);
+ return imagePicker('canvas-image',disabled?'Illustration limit reached':'Upload images',{multiple:true,disabled})+illustrationCount(count);
 }
 const templates=[['Travel journal','Travel','kyoto.png'],['Headline focus','Knowledge','home-night.png'],['Photo collage','Lifestyle','sample.png']];
 let setupChoice=0, templateFilter='All', setupSize=[1080,1440], setupName='Untitled cover';
@@ -206,7 +209,7 @@ function screen(p){
  if(p==='kit'){const [title,sub,asset,tags]=styleKits[selectedKit];return card('<h1>'+title+'</h1><p>'+sub+'</p><img class="kit-detail-art" src="home-'+asset+'.png" alt=""><div class="chips">'+tags.map(t=>'<span class="chip">'+t+'</span>').join('')+'</div>'+footer('<a class="btn" href="#kits">Back to kits</a>',btn('Use this style kit','use-kit',true)));}
  if(p==='home')return '<section class="hero"><small>YOUR CREATIVE COVER STUDIO</small><h1>Good covers start<br><em>with your style.</em></h1><p>Choose a starting point, add your own content and create a style worth reusing.</p>'+btn('Create a cover','start',true)+' '+btn('Try example images','example')+'</section><h2>Four ways to make it yours.</h2><p>Pick the starting point that fits your creative process.</p><div class="four">'+['From references','From a Kit','From a template','Blank canvas'].map((n,i)=>{const art='<img src="figma-'+['references','kit','template','blank'][i]+'.png" alt="'+n+'">';return '<button class="feature" type="button" data-action="'+['start','setup-kit','setup-template','setup-canvas'][i]+'">'+art+'</button>'}).join('')+'</div>'+homeCollections();
  if(p==='references'){
-  const tiles=Array.from({length:3},(_,i)=>state.refs[i]?'<div class="tile"><img src="'+esc(state.refs[i].src)+'" alt="Reference '+(i+1)+'"><div class="row"><b>Reference 0'+(i+1)+'</b>'+btn('×','remove:'+i)+'</div></div>':i===state.refs.length?'<div class="upload"><b>Upload a reference</b><small>JPG / PNG · up to 3 images</small><label class="btn primary">Browse files<input hidden type="file" id="refs" multiple accept="image/jpeg,image/png"></label><small>'+(3-i)+' more image'+(i===2?'':'s')+' allowed</small></div>':'<div class="tile"></div>').join('');
+  const tiles=Array.from({length:3},(_,i)=>state.refs[i]?'<div class="tile"><img src="'+esc(state.refs[i].src)+'" alt="Reference '+(i+1)+'"><div class="row"><b>Reference 0'+(i+1)+'</b>'+btn('×','remove:'+i)+'</div></div>':i===state.refs.length?'<div class="upload"><b>Upload a reference</b><small>JPG / PNG · up to 3 images</small>'+imagePicker('refs','Browse files',{multiple:true,primary:true})+'<small>'+(3-i)+' more image'+(i===2?'':'s')+' allowed</small></div>':'<div class="tile"></div>').join('');
   return '<div class="grid">'+card('<h2>Your reference images</h2><p>'+state.refs.length+' of 3 selected · JPG or PNG</p><div class="tiles">'+tiles+'</div><p class="notice">Choose covers with typography, composition or a mood you want to borrow.</p>'+block())+card('<div class="inspiration-heading"><span aria-hidden="true">✧</span><h2>Make inspiration yours.</h2><p>Help AI understand what caught your eye.</p></div><h3>What do you like?</h3><small>Optional · select features or describe them.</small><div class="chips">'+dims.slice(0,4).map(d=>chip(d,'preference',d,state.preferences.includes(d))).join('')+'</div>'+field('Your notes','<textarea id="notes" rows="4">'+esc(state.notes)+'</textarea>')+'<small>Only the visual style is analysed.</small>')+'</div>'+footer(btn('Back to home','home'),btn('Try example images','example')+btn('Analyse references','analyze',true,!state.refs.length));
  }
  if(p==='breakdown')return '<div class="grid equal">'+card('<h2>Reference covers</h2><div class="tiles">'+state.refs.map(r=>'<img class="photo" src="'+esc(r.src)+'" alt="Reference cover">').join('')+'</div><p class="notice">'+esc(state.analysisNote||'Select only the features you want to reuse.')+'</p>')+card('<h2>Visual breakdown</h2><p>Select the tags you want to keep. You can add your own.</p><small id="count">'+state.tags.length+' features selected</small>'+state.groups.map((g,i)=>'<h3 class="dimension-title">0'+(i+1)+' · '+esc(g.dimension)+'</h3><div class="chips">'+(i===0?paletteMarkup():'')+(g.dimension==='Composition'?'<div class="composition-grid">'+g.tags.map(compositionCard).join('')+'</div>':g.tags.map(t=>chip(t,'tag',t,state.tags.includes(t))).join(''))+'</div>'+(g.evidence?'<small>'+esc(g.evidence)+'</small>':'')).join('')+'<div class="row"><input id="customTag" type="text" maxlength="30" placeholder="Custom tag">'+btn('Add custom tag','tag')+'</div>')+'</div>'+footer(btn('Back','references'),btn('Build style recipe','recipe',true));
@@ -301,6 +304,7 @@ async function analyze(button){
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  const [action,arg,delta]=b.dataset.action.split(':');
+ if(action==='pick-image')return document.getElementById(arg)?.click();
  if(action==='remove-illustration'||action==='setup-remove-illustration'){
   if(action==='remove-illustration'&&state.posterDemo)return;
   const values=action==='remove-illustration'?state:setupArtwork;
