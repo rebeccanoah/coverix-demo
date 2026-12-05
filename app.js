@@ -8,7 +8,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&
 const clone=x=>structuredClone(x);
 const state={refs:[],groups:presets.map((tags,i)=>({dimension:dims[i],tags})),tags:[],weights:[40,90,90,70,35],title:'',photo:'',dirs:[],selected:0,layer:'title',tool:'Text',history:[],redo:[],outputs:[0,1,2],sync:true,overrides:{},example:true,notes:'',preferences:[],ai:'',draft:null};
 let epoch=0, progressTimer;
-const pages=['home','references','breakdown','recipe','generating','directions','edit','export','complete','projects','kits','kit'];
+const pages=['home','references','breakdown','recipe','generating','directions','edit','export','complete','projects','kits','kit','setup-kit','setup-template','setup-canvas'];
 const descriptions={references:['Choose reference covers','Upload 1–3 covers whose visual style you would like to explore.'],breakdown:['Understand the visual style','Review the suggested features and choose what to bring into your own cover.'],recipe:['Build your style recipe','Fine-tune the features you selected and preview how they influence your cover.'],generating:['Creating your cover directions','Your style recipe is being translated into three editable design directions.'],directions:['Choose your favourite direction','Pick one of three designs. Every cover stays editable.'],edit:['Fine-tune your cover','Edit text, images and layout to make it your own.'],export:['Adapt & export your cover','Create platform-specific sizes while keeping your visual style consistent.'],complete:['Your covers are ready','A single style, adapted for wherever you publish.']};
 const btn=(label,action,primary=false,disabled=false)=>'<button type="button" data-action="'+action+'" class="'+(primary?'primary':'')+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
 const card=(body)=>'<section class="card">'+body+'</section>';
@@ -22,19 +22,36 @@ const footer=(back,next)=>'<footer>'+back+'<div class="row">'+next+'</div></foot
 const hasPhoto=()=>state.photo||'';
 const posters=['1722','1723','1724','1725','1726','1727'].map(id=>'poster-'+id+'.png');
 const kyotoLayers=[{"id":"figma-339","name":"Paper base","kind":"image","src":"layer-339.png","x":0,"y":0,"w":1,"h":1,"locked":false,"visible":true,"exact":true,"editableColour":"#efe3d3"},{"id":"figma-340","name":"Paper texture","kind":"image","src":"layer-340.png","x":0,"y":0,"w":1,"h":1,"locked":false,"visible":true,"exact":true},{"id":"figma-344","name":"Kyoto street and cherry blossoms","kind":"image","src":"layer-344.png","x":0.179924237286603,"y":0.05965908898247613,"w":0.820075762713397,"h":0.758522711859809,"locked":false,"visible":true,"exact":true},{"id":"figma-348","name":"Portrait","kind":"image","src":"layer-348.png","x":0.257575762713397,"y":0.2855113559299045,"w":0.445075762713397,"h":0.53125,"locked":false,"visible":true,"exact":true},{"id":"figma-352","name":"Purple torn paper","kind":"image","src":"layer-352.png","x":0,"y":0,"w":1,"h":1,"locked":false,"visible":true,"exact":true,"editableColour":"#482652"},{"id":"figma-354","name":"Torn paper texture","kind":"image","src":"layer-354.png","x":0,"y":0.6931818220350477,"w":1,"h":0.30681817796495225,"locked":false,"visible":true,"exact":true},{"id":"figma-358","name":"Polaroid inset","kind":"image","src":"layer-358.png","x":0,"y":0.539772711859809,"w":0.3219696892632378,"h":0.3721591101752387,"locked":false,"visible":true,"exact":true},{"id":"figma-362","name":"Cream quote paper","kind":"image","src":"layer-362.png","x":0,"y":0,"w":1,"h":1,"locked":false,"visible":true,"exact":true,"editableColour":"#f6dfbc"},{"id":"figma-364","name":"Quote paper texture","kind":"image","src":"layer-364.png","x":0.01325757591812699,"y":0.383522711859809,"w":0.4318181920934607,"h":0.1292613665262858,"locked":false,"visible":true,"exact":true},{"id":"figma-368","name":"WANDER","kind":"image","src":"layer-368.png","x":0.022727272245619032,"y":0.013494318061404758,"w":0.7774621469003183,"h":0.20241476694742838,"locked":false,"visible":true,"exact":true,"editableColour":"#301a31"},{"id":"figma-372","name":"MORE","kind":"image","src":"layer-372.png","x":0.011363636122809516,"y":0.21377841101752387,"w":0.47537881356698497,"h":0.16619317796495225,"locked":false,"visible":true,"exact":true,"editableColour":"#a175a9"},{"id":"figma-376","name":"A little escape","kind":"image","src":"layer-376.png","x":0.018939394421047636,"y":0.383522711859809,"w":0.4261363559299045,"h":0.12784091101752387,"locked":false,"visible":true,"exact":true,"editableColour":"#5f356a"},{"id":"figma-380","name":"KYOTO","kind":"image","src":"layer-380.png","x":0.3314394067834925,"y":0.765625,"w":0.6676136158130787,"h":0.21803976694742838,"locked":false,"visible":true,"exact":true,"editableColour":"#f6dfbc"}];
+function posterLayers(){
+ const layers=clone(kyotoLayers);
+ if(state.backgroundArt)layers.splice(1,2,{id:'uploaded-background',name:'Background image',kind:'image',src:state.backgroundArt,x:0,y:0,w:1,h:1,visible:true,locked:false,clean:true});
+ const portrait=layers.find(l=>l.id==='figma-348');
+ if(state.photo){portrait.src=state.photo;portrait.exact=false;portrait.contain=true}
+ else portrait.visible=false;
+ return layers;
+}
+function makePosterAlternative(i,round){
+ const layers=posterLayers();
+ const portrait=layers.find(l=>l.id==='figma-348');
+ portrait.x=i===1?.5:.08;portrait.y=i===1?.27:.32;
+ const inset=layers.find(l=>l.id==='figma-358');
+ inset.x=i===1?.03:.65;
+ return layers;
+}
 function makeCover(i,round=0){
  if(state.example&&state.posterDemo){
+  if(state.backgroundArt||state.photo!=='task-portrait.png')return {variant:i,round,layered:true,layers:i===0?posterLayers():makePosterAlternative(i,round)};
   const offset=state.tags.includes('Collage')?1:state.tags.includes('Editorial serif')?2:0;
   return {variant:i,round,layers:[{id:'background',name:'Cover artwork',kind:'image',src:i===0&&round%2===0?'kyoto-clear.png':posters[(i+offset+round*3)%posters.length],x:0,y:0,w:1,h:1,visible:true,locked:false,tone:0,poster:true}]};
  }
  const rank=i===0&&state.tags.includes('Collage')?1:i===1&&state.tags.includes('Collage')?0:i;
  const [colour,type,composition,mood,treatment]=state.weights.map(n=>n/100);
  const accent=colour>.2&&state.tags.includes('Purple colour')?'#d5a8f3':colour>.2&&state.tags.includes('Warm tones')?'#fff0b2':'#f8f4ff';
- const base=state.photo||state.kitArt||(['day.jpg','blossom.jpg','picnic.jpg'][(rank+round)%3]);
+ const base=state.backgroundArt||state.kitArt||(['day.jpg','blossom.jpg','picnic.jpg'][(rank+round)%3]);
  const centred=rank===2||(composition>.55&&state.tags.includes('Centered portrait'));
  return {variant:rank,round,layers:[
   {id:'background',name:'Background',kind:'image',src:base,x:0,y:0,w:1,h:1,visible:true,locked:false,tone:0,contrast:state.tags.includes('High contrast')?1+treatment*.4:1,saturation:state.tags.includes('Playful')?1+mood*.18:1},
-  ...(rank===1||hasPhoto()?[{id:'photo',name:'Photo',kind:'image',src:state.photo||'picnic.jpg',x:.07,y:.60,w:.31,h:.31,visible:true,locked:false}]:[]),
+  ...(rank===1||hasPhoto()?[{id:'photo',name:'Photo',kind:'image',src:state.photo||'picnic.jpg',x:.07,y:.60,w:.31,h:.31,contain:!!state.photo,visible:true,locked:false}]:[]),
   {id:'title',name:'Main title',kind:'text',text:state.title||'A little escape',x:.08,y:rank===2?.18:.11,w:.84,size:.09+(state.tags.includes('Large title')?type*.045:.022),font:rank===2||type>.55&&state.tags.includes('Editorial serif')?'Georgia':'system-ui',weight:rank===2?600:900,color:accent,align:centred?'center':'left',visible:true,locked:false},
   {id:'subtitle',name:'Subtitle',kind:'text',text:'WEEKEND DIARY',x:.08,y:rank===1?.91:.055,w:.84,size:.034,font:'system-ui',weight:650,color:'#ffffff',align:rank===2?'center':'left',visible:true,locked:false}
  ]};
@@ -52,9 +69,10 @@ async function draw(canvas,design,w,h){
  for(const layer of design.layers){
   if(!layer.visible)continue;
   const x=layer.x*w,y=layer.y*h, width=layer.w*w;
+  if(layer.kind==='shape'){ctx.fillStyle=layer.color;ctx.fillRect(x,y,width,layer.h*h);continue}
   if(layer.kind==='image'){
    let source;try{source=await img(layer.src)}catch{continue}
-   const height=layer.h*h,scale=(layer.poster?Math.min:Math.max)(width/source.width,height/source.height);
+   const height=layer.h*h,scale=(layer.poster||layer.contain?Math.min:Math.max)(width/source.width,height/source.height);
    ctx.save();ctx.beginPath();ctx.rect(x,y,width,height);ctx.clip();
    ctx.filter=(layer.tone?'brightness(0.62) hue-rotate(17deg) ':'')+'saturate('+(layer.saturation??1)+') contrast('+(layer.contrast??1)+')';
    if(layer.exact){
@@ -62,7 +80,7 @@ async function draw(canvas,design,w,h){
     ctx.drawImage(source,x,y,width,height);ctx.restore();continue;
    }
    ctx.drawImage(source,x+(width-source.width*scale)/2,y+(height-source.height*scale)/2,source.width*scale,source.height*scale);ctx.restore();
-   if(layer.poster||layer.clean)continue;
+   if(layer.poster||layer.clean||layer.contain)continue;
    if(layer.id==='background'){const grad=ctx.createLinearGradient(0,0,0,h*.72);grad.addColorStop(0,'#201128a8');grad.addColorStop(1,'#20112800');ctx.fillStyle=grad;ctx.fillRect(0,0,w,h)}
    else{ctx.strokeStyle='#fff7e9';ctx.lineWidth=w*.012;ctx.strokeRect(x,y,width,height)}
   }else{
@@ -90,7 +108,7 @@ function paint(container=root){
   if(kind==='output')draw(c,outputDesign(i),...sizes[i].slice(1));
   if(kind==='direction'&&state.dirs[i])draw(c,state.dirs[i],420,560);
   if(kind==='recipe')draw(c,makeCover(0),420,560);
-  if(kind==='edit'&&cover())draw(c,state.draft?.design||cover(),540,720);
+  if(kind==='edit'&&cover())draw(c,state.draft?.design||cover(),...(state.setupRoute&&state.canvasSize?state.canvasSize:[540,720]));
  }
 }
 async function renderPalettes(){
@@ -117,10 +135,11 @@ function layerList(){
 }
 function inspector(){
  const l=cover().layers.find(x=>x.id===state.layer)||cover().layers.at(-1);
+ if(!l)return '<p>Add your first element to the canvas.</p>';
  const lock=l.locked?'disabled':'';
  const input=(k,val,type='text',extra='')=>'<input name="property" data-key="'+k+'" type="'+type+'" value="'+esc(val)+'" '+lock+' '+extra+'>';
  const choice=(k,opts)=>'<select name="property" data-key="'+k+'" '+lock+'>'+opts.map(v=>'<option '+(String(l[k])===String(v)?'selected':'')+'>'+v+'</option>').join('')+'</select>';
- return '<h3>'+esc(l.name)+'</h3>'+(l.locked?'<p>Unlock this layer to make changes.</p>':'')+(l.kind==='text'?field('Content',input('text',l.text,'text','maxlength="72"'))+field('Font family',choice('font',['system-ui','Georgia','serif','monospace']))+field('Weight',choice('weight',[400,600,650,700,900]))+field('Text size (%)',input('size',Math.round(l.size*100),'number','min="2" max="30"'))+field('Alignment',choice('align',['left','center','right']))+field('Text colour',input('color',l.color,'color')):'')+(l.editableColour?field('Layer colour',input('tint',l.tint||l.editableColour,'color')):'')+field('Horizontal position (%)',input('x',Math.round(l.x*100),'number','min="-50" max="100"'))+field('Vertical position (%)',input('y',Math.round(l.y*100),'number','min="-50" max="100"'))+btn('Reset element','reset',false,l.locked);
+ return '<h3>'+esc(l.name)+'</h3>'+(l.locked?'<p>Unlock this layer to make changes.</p>':'')+(l.kind==='text'?field('Content',input('text',l.text,'text','maxlength="72"'))+field('Font family',choice('font',['system-ui','Georgia','serif','monospace']))+field('Weight',choice('weight',[400,600,650,700,900]))+field('Text size (%)',input('size',Math.round(l.size*100),'number','min="2" max="30"'))+field('Alignment',choice('align',['left','center','right']))+field('Text colour',input('color',l.color,'color')):'')+(l.kind==='shape'?field('Fill colour',input('color',l.color,'color')):'')+(l.editableColour?field('Layer colour',input('tint',l.tint||l.editableColour,'color')):'')+field('Horizontal position (%)',input('x',Math.round(l.x*100),'number','min="-50" max="100"'))+field('Vertical position (%)',input('y',Math.round(l.y*100),'number','min="-50" max="100"'))+btn('Reset element','reset',false,l.locked);
 }
 const demoProjects=[['Kyoto cover','Edit · step 4 of 5','kyoto'],['Lisbon cover','Edit · step 4 of 5','lisbon'],['Cherry blossom walk','Edit · step 4 of 5','1724'],['Riverside Kyoto','Edit · step 4 of 5','1725']];
 const styleKits=[['Warm Coastal Covers','6 rules · 8 covers','coastal',['Warm tones','Collage'],['#d89862','#3a5550','#dacbb0','#27262b']],['Film Grain Diary','4 rules · 3 covers','film',['Film grain','Editorial serif'],['#cba57d','#f2e9d8','#9dafa9','#423d36']],['Night Market Glow','7 rules · 7 covers','night',['Vivid accent','High contrast'],['#ff6029','#cf2534','#f4c166','#281d30']]];
@@ -138,20 +157,34 @@ function kitCards(){
 function homeCollections(){
  return '<div class="home-collections"><section><div class="collection-heading"><h2>Recent projects</h2><a href="#projects">See all projects →</a></div><div class="project-grid">'+projectCards()+'</div></section><section><div class="collection-heading"><h2>Your style kits</h2><a href="#kits">All kits →</a></div><div class="kit-grid">'+kitCards()+'</div></section></div>';
 }
+function uploadArtwork(){
+ return [['background-upload','Background image','backgroundArt'],['illustration-upload','Illustration','photo']].map(([id,label,key])=>'<div class="asset-upload">'+field(label,'<input type="file" id="'+id+'" accept="image/jpeg,image/png">')+(state[key]?'<div class="row"><img width="58" src="'+esc(state[key])+'" alt="'+label+'">'+btn('Remove','remove-art:'+key)+'</div>':'')+'</div>').join('');
+}
+const templates=[['Travel journal','Travel','kyoto.png'],['Headline focus','Knowledge','home-night.png'],['Photo collage','Lifestyle','sample.png']];
+let setupChoice=0, templateFilter='All', setupSize=[1080,1440], setupName='Untitled cover';
+function setupScreen(route){
+ const kit=route==='setup-kit',blank=route==='setup-canvas';
+ const title=kit?'Choose your style kit':blank?'Start with a blank canvas':'Choose a cover template';
+ const choices=kit?styleKits.map(([name,,asset])=>[name,'','home-'+asset+'.png']):templates;
+ const chosen=choices[setupChoice];
+ const list=choices.map(([name,category,src],i)=>!kit&&templateFilter!=='All'&&category!==templateFilter?'':'<button class="setup-choice '+(setupChoice===i?'selected':'')+'" data-action="setup-choice:'+i+'"><img src="'+src+'" alt=""><strong>'+name+'</strong></button>').join('');
+ return '<section class="banner"><div><small>CREATE / '+(kit?'FROM A KIT':blank?'BLANK CANVAS':'FROM A TEMPLATE')+'</small><h1>'+title+'</h1></div><div class="steps"><span class="active">01 · Set up</span><span>02 · Edit</span></div></section><div class="grid">'+card(blank?'<h2>Choose a canvas size</h2><div class="row">'+sizes.map(([n,w,h],i)=>btn(n+' · '+w+' × '+h,'setup-size:'+i,setupSize[0]===w&&setupSize[1]===h)).join('')+'</div>'+field('Project name','<input type="text" id="setup-name" value="'+esc(setupName)+'">')+field('Width (px)','<input type="number" id="setup-w" min="64" max="4096" value="'+setupSize[0]+'">')+field('Height (px)','<input type="number" id="setup-h" min="64" max="4096" value="'+setupSize[1]+'">')+block():'<h2>'+(kit?'Your style kits':'Browse templates')+'</h2>'+(!kit?'<div class="row">'+['All','Travel','Lifestyle','Knowledge'].map(t=>btn(t,'template-filter:'+t,t===templateFilter)).join('')+'</div>':'')+'<div class="three">'+list+'</div>')+card(blank?'<h2>Your new canvas</h2><div class="preview blank-preview"><div id="setup-shape" style="aspect-ratio:'+setupSize.join('/')+'"></div></div><p id="setup-dim">'+setupSize.join(' × ')+' px</p>':'<h2>'+chosen[0]+'</h2><img class="kit-detail-art" src="'+chosen[2]+'" alt="">'+(kit?'<div class="chips">'+styleKits[setupChoice][3].map(t=>'<span class="chip">'+esc(t)+'</span>').join('')+'</div>':'<p>Rednote · 3:4 · 1080 × 1440 px</p>'))+'</div>'+footer(btn('Back to home','home'),btn(kit?'Use this kit':blank?'Create canvas':'Use this template','create-setup',true));
+}
 function screen(p){
+ if(p.startsWith('setup-'))return setupScreen(p);
  if(p==='projects')return '<h1>Projects</h1><div class="project-grid">'+projectCards()+'</div>';
  if(p==='kits')return '<h1>Style kits</h1><div class="kit-grid">'+kitCards()+'</div>';
  if(p==='kit'){const [title,sub,asset,tags]=styleKits[selectedKit];return card('<h1>'+title+'</h1><p>'+sub+'</p><img class="kit-detail-art" src="home-'+asset+'.png" alt=""><div class="chips">'+tags.map(t=>'<span class="chip">'+t+'</span>').join('')+'</div>'+footer('<a class="btn" href="#kits">Back to kits</a>',btn('Use this style kit','use-kit',true)));}
- if(p==='home')return '<section class="hero"><small>YOUR CREATIVE COVER STUDIO</small><h1>Good covers start<br><em>with your style.</em></h1><p>Choose a starting point, add your own content and create a style worth reusing.</p>'+btn('Create a cover','start',true)+' '+btn('Try example images','example')+'</section><h2>Four ways to make it yours.</h2><p>Pick the starting point that fits your creative process.</p><div class="four">'+['From references','From a Kit','From a template','Blank canvas'].map((n,i)=>{const art='<img src="figma-'+['references','kit','template','blank'][i]+'.png" alt="'+n+'">';return i?'<div class="feature" aria-disabled="true" title="Coming later">'+art+'</div>':'<button class="feature" type="button" data-action="start">'+art+'</button>'}).join('')+'</div>'+homeCollections();
+ if(p==='home')return '<section class="hero"><small>YOUR CREATIVE COVER STUDIO</small><h1>Good covers start<br><em>with your style.</em></h1><p>Choose a starting point, add your own content and create a style worth reusing.</p>'+btn('Create a cover','start',true)+' '+btn('Try example images','example')+'</section><h2>Four ways to make it yours.</h2><p>Pick the starting point that fits your creative process.</p><div class="four">'+['From references','From a Kit','From a template','Blank canvas'].map((n,i)=>{const art='<img src="figma-'+['references','kit','template','blank'][i]+'.png" alt="'+n+'">';return '<button class="feature" type="button" data-action="'+['start','setup-kit','setup-template','setup-canvas'][i]+'">'+art+'</button>'}).join('')+'</div>'+homeCollections();
  if(p==='references'){
   const tiles=Array.from({length:3},(_,i)=>state.refs[i]?'<div class="tile"><img src="'+esc(state.refs[i].src)+'" alt="Reference '+(i+1)+'"><div class="row"><b>Reference 0'+(i+1)+'</b>'+btn('×','remove:'+i)+'</div></div>':i===state.refs.length?'<div class="upload"><b>Upload a reference</b><small>JPG / PNG · up to 3 images</small><label class="btn primary">Browse files<input hidden type="file" id="refs" multiple accept="image/jpeg,image/png"></label><small>'+(3-i)+' more image'+(i===2?'':'s')+' allowed</small></div>':'<div class="tile"></div>').join('');
   return '<div class="grid">'+card('<h2>Your reference images</h2><p>'+state.refs.length+' of 3 selected · JPG or PNG</p><div class="tiles">'+tiles+'</div><p class="notice">Choose covers with typography, composition or a mood you want to borrow.</p>'+block())+card('<div class="inspiration-heading"><span aria-hidden="true">✧</span><h2>Make inspiration yours.</h2><p>Help AI understand what caught your eye.</p></div><h3>What do you like?</h3><small>Optional · select features or describe them.</small><div class="chips">'+dims.slice(0,4).map(d=>chip(d,'preference',d,state.preferences.includes(d))).join('')+'</div>'+field('Your notes','<textarea id="notes" rows="4">'+esc(state.notes)+'</textarea>')+'<small>Only the visual style is analysed.</small>')+'</div>'+footer(btn('Back to home','home'),btn('Try example images','example')+btn('Analyse references','analyze',true,!state.refs.length));
  }
  if(p==='breakdown')return '<div class="grid equal">'+card('<h2>Reference covers</h2><div class="tiles">'+state.refs.map(r=>'<img class="photo" src="'+esc(r.src)+'" alt="Reference cover">').join('')+'</div><p class="notice">'+esc(state.analysisNote||'Select only the features you want to reuse.')+'</p>')+card('<h2>Visual breakdown</h2><p>Select the tags you want to keep. You can add your own.</p><small id="count">'+state.tags.length+' features selected</small>'+state.groups.map((g,i)=>'<h3 class="dimension-title">0'+(i+1)+' · '+esc(g.dimension)+'</h3><div class="chips">'+(i===0?paletteMarkup():'')+(g.dimension==='Composition'?'<div class="composition-grid">'+g.tags.map(compositionCard).join('')+'</div>':g.tags.map(t=>chip(t,'tag',t,state.tags.includes(t))).join(''))+'</div>'+(g.evidence?'<small>'+esc(g.evidence)+'</small>':'')).join('')+'<div class="row"><input id="customTag" type="text" maxlength="30" placeholder="Custom tag">'+btn('Add custom tag','tag')+'</div>')+'</div>'+footer(btn('Back','references'),btn('Build style recipe','recipe',true));
- if(p==='recipe')return '<div class="grid equal recipe-grid">'+card('<h2>Your selected features</h2><small>Edit or remove any tag before generating.</small><div class="chips">'+state.tags.map(t=>chip(t,'recipe-tag',t,true)).join('')+'</div><hr><h2>Influence adjustment</h2><div class="recipe-scale"><small>Subtle inspiration</small><small>Closer to references</small></div>'+dims.map((d,i)=>field(d,'<output>'+state.weights[i]+'%</output><input type="range" name="weight" data-id="'+i+'" min="0" max="100" value="'+state.weights[i]+'">')).join(''))+card('<h2>Style preview</h2><small>Illustrative preview · your own content</small>'+(state.posterDemo?'<div class="preview recipe-art"><img src="poster-1722.png" alt="Wander More — Kyoto"></div>':state.kitArt?'<div class="preview recipe-art kit-recipe-art"><img src="'+esc(state.kitArt)+'" alt="Selected style kit"></div>':preview('recipe'))+'<form id="brief" class="recipe-ready"><h3>✧ Ready to create</h3>'+(state.posterDemo?('<small>'+state.tags.length+' features · '+state.refs.length+' references · 5 adjustable dimensions</small>')+field('Cover title','<input type="text" name="title" value="WANDER MORE-KYOTO" readonly>'):field('Cover title','<input type="text" name="title" required maxlength="72" value="'+esc(state.title)+'">')+field('Upload a photo (optional)','<input type="file" id="photo" accept="image/jpeg,image/png">')+(state.photo?'<div class="row"><img src="'+esc(state.photo)+'" alt="Cover photo" width="60">'+btn('Remove photo','remove-photo')+'</div>':'') )+block()+'</form>')+'</div>'+footer(btn('Back','breakdown'),'<button class="primary" form="brief">Generate covers</button>');
+ if(p==='recipe')return '<div class="grid equal recipe-grid">'+card('<h2>Your selected features</h2><small>Edit or remove any tag before generating.</small><div class="chips">'+state.tags.map(t=>chip(t,'recipe-tag',t,true)).join('')+'</div><hr><h2>Influence adjustment</h2><div class="recipe-scale"><small>Subtle inspiration</small><small>Closer to references</small></div>'+dims.map((d,i)=>field(d,'<output>'+state.weights[i]+'%</output><input type="range" name="weight" data-id="'+i+'" min="0" max="100" value="'+state.weights[i]+'">')).join(''))+card('<h2>Style preview</h2><small>Illustrative preview · your own content</small>'+(state.posterDemo?'<div class="preview recipe-art"><img src="poster-1722.png" alt="Wander More — Kyoto"></div>':state.kitArt?'<div class="preview recipe-art kit-recipe-art"><img src="'+esc(state.kitArt)+'" alt="Selected style kit"></div>':preview('recipe'))+'<form id="brief" class="recipe-ready"><h3>✧ Ready to create</h3>'+(state.posterDemo?field('Cover title','<input type="text" name="title" value="WANDER MORE-KYOTO" readonly>'):field('Cover title','<input type="text" name="title" required maxlength="72" value="'+esc(state.title)+'">'))+uploadArtwork()+block()+'</form>')+'</div>'+footer(btn('Back','breakdown'),'<button class="primary" form="brief">Generate covers</button>');
  if(p==='generating')return generationScreen();
  if(p==='directions')return '<div class="three">'+state.dirs.map((d,i)=>'<section class="card '+(i===state.selected?'selected':'')+'">'+preview('direction',i)+'<h3>'+String.fromCharCode(65+i)+' · '+names[d.variant]+'</h3><small>Editable draft · 3:4</small>'+btn(i===state.selected?'Selected':'Select','select:'+i,i===state.selected)+'</section>').join('')+'</div>'+footer(btn('Back to recipe','recipe'),btn('Regenerate','regenerate')+btn('Use '+String.fromCharCode(65+state.selected)+' &amp; edit','edit',true));
- if(p==='edit')return '<div class="grid edit">'+card('<h2>Tools</h2><div class="stack">'+['Layout','Text','Image','Layers','AI edit'].map(n=>btn(n,'tool:'+n,state.tool===n)).join('')+'</div><p class="notice">Rednote · 3:4<br>1080 × 1440 px</p>')+card('<div class="row"><h2>Canvas</h2>'+btn('Undo','undo',false,!state.history.length)+btn('Redo','redo',false,!state.redo.length)+'</div>'+preview('edit')+(state.draft?'<p class="notice">Preview only</p><div class="row">'+btn('Cancel','cancel-preview')+btn('Apply','apply-preview',true)+'</div>':'')+(state.tool==='AI edit'?field('Describe a change','<input type="text" id="ai" value="'+esc(state.ai)+'" placeholder="e.g. change daytime to blue dusk">')+btn('Preview regeneration','ai-preview',true,!!state.draft)+block():'')+(state.tool==='Layers'?'<h3>Layers</h3>'+layerList():'')+'</div></section>'.replace('</div></section>',''))+card('<div class="row">'+btn('Design','tool:Text')+btn('Layers','tool:Layers')+btn('History','tool:History')+'</div>'+(state.tool==='Layers'?layerList():state.tool==='History'?'<p>'+state.history.length+' applied edits</p>':state.tool==='Layout'?'<h3>Change layout</h3>'+btn('Headline-led','layout:0')+btn('Editorial','layout:2'):state.tool==='AI edit'?layerList():inspector()))+'</div>'+footer(btn('Back to directions','directions'),btn('Save draft','save')+btn('Continue to export','export',true,!!state.draft));
+ if(p==='edit')return '<div class="grid edit">'+card('<h2>Tools</h2><div class="stack">'+['Layout','Text','Image','Layers','AI edit'].map(n=>btn(n,'tool:'+n,state.tool===n)).join('')+'</div><p class="notice">'+(state.setupRoute?state.canvasSize.join(' × ')+' px':'Rednote · 3:4<br>1080 × 1440 px')+'</p>'+(state.setupRoute?'<div class="stack">'+btn('Add text','add-text')+'<label class="btn">Upload image<input hidden type="file" id="canvas-image" accept="image/png,image/jpeg"></label>'+btn('Add shape','add-shape')+'</div>':'')+'')+card('<div class="row"><h2>Canvas</h2>'+btn('Undo','undo',false,!state.history.length)+btn('Redo','redo',false,!state.redo.length)+'</div>'+preview('edit')+(state.draft?'<p class="notice">Preview only</p><div class="row">'+btn('Cancel','cancel-preview')+btn('Apply','apply-preview',true)+'</div>':'')+(state.tool==='AI edit'?field('Describe a change','<input type="text" id="ai" value="'+esc(state.ai)+'" placeholder="e.g. change daytime to blue dusk">')+btn('Preview regeneration','ai-preview',true,!!state.draft)+block():'')+(state.tool==='Layers'?'<h3>Layers</h3>'+layerList():'')+'</div></section>'.replace('</div></section>',''))+card('<div class="row">'+btn('Design','tool:Text')+btn('Layers','tool:Layers')+btn('History','tool:History')+'</div>'+(state.tool==='Layers'?layerList():state.tool==='History'?'<p>'+state.history.length+' applied edits</p>':state.tool==='Layout'?'<h3>Change layout</h3>'+btn('Headline-led','layout:0')+btn('Editorial','layout:2'):state.tool==='AI edit'?layerList():inspector()))+'</div>'+footer((state.setupRoute?'<a class="btn" href="#'+state.setupRoute+'">Back to setup</a>':btn('Back to directions','directions')),btn('Save draft','save')+btn('Continue to export','export',true,!!state.draft));
  if(p==='export')return '<div class="grid">'+card('<h2>Choose output sizes</h2><div class="stack">'+sizes.map(([n,w,h],i)=>chip(n+' · '+w+' × '+h,'size',i,state.outputs.includes(i))).join('')+'</div>'+(cover().layers.some(l=>l.id==='title')?chip('Sync text across sizes','sync','yes',state.sync):'')+'<p>PNG · Selected sizes export together as a ZIP.</p>')+card('<h2>Your cover set</h2><div class="three">'+state.outputs.map(i=>'<div>'+preview('output',i)+'<h3>'+sizes[i][0]+'</h3><small>'+sizes[i][1]+' × '+sizes[i][2]+'</small>'+(state.sync||!cover().layers.some(l=>l.id==='title')?'':field('Title','<input type="text" name="override" data-id="'+i+'" maxlength="72" value="'+esc(outputDesign(i).layers.find(l=>l.id==='title').text)+'">'))+'</div>').join('')+'</div>'+block())+'</div>'+footer(btn('Back to edit','edit'),btn('Export covers','download',true,!state.outputs.length));
  return card('<h2>Export complete</h2><p>'+state.outputs.length+' PNG covers downloaded as a ZIP.</p><div class="three">'+state.outputs.map(i=>'<div>'+preview('output',i)+'<h3>'+sizes[i][0]+'</h3><small>'+sizes[i][1]+' × '+sizes[i][2]+'</small></div>').join('')+'</div>')+footer(btn('Back to export','export'),btn('Create another','start',true));
 }
@@ -166,6 +199,11 @@ function render(){
  paint();
  if(p==='breakdown')renderPalettes();
  if(p==='generating')updateGeneration();
+}
+function addCanvasLayer(kind,src){
+ const common={id:'custom-'+Date.now(),name:kind==='image'?'Illustration':kind==='shape'?'Shape':'Text',kind,x:.15,y:.20,w:.65,h:.45,visible:true,locked:false};
+ const layer=kind==='text'?{...common,text:'Your text',size:.10,font:'system-ui',weight:700,color:'#342851',align:'left'}:kind==='image'?{...common,src,contain:true}:{...common,color:'#ac92eb'};
+ state.layer=layer.id;state.tool='Text';mutate(d=>d.layers.push(layer));
 }
 function mutate(fn){
  state.history.push(clone(cover()));state.redo=[];state.draft=null;fn(cover());render();
@@ -234,7 +272,23 @@ async function analyze(button){
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-action]');if(!b)return;
  const [action,arg,delta]=b.dataset.action.split(':');
+ if(action==='remove-art'){state[arg]='';return render()}
+ if(['setup-kit','setup-template','setup-canvas'].includes(action)){if(!b.dataset.keep){setupChoice=0;templateFilter='All'}return go(action)}
+ if(action==='setup-choice'){setupChoice=+arg;return render()}
+ if(action==='template-filter'){templateFilter=arg;setupChoice=Math.max(0,templates.findIndex(t=>arg==='All'||t[1]===arg));return render()}
+ if(action==='setup-size'){setupName=$('#setup-name').value;setupSize=sizes[+arg].slice(1);return render()}
+ if(action==='create-setup'){
+  const route=location.hash.slice(1),blank=route==='setup-canvas',kit=route==='setup-kit';
+  if(blank){const fields=[$('#setup-w'),$('#setup-h')];if(fields.some(input=>!input.checkValidity()||!Number.isInteger(+input.value)||+input.value<64))return error('Enter a width and height from 64 to 4096 px.');setupSize=fields.map(input=>+input.value);setupName=$('#setup-name').value.trim()||'Untitled cover'}
+  const title=blank?setupName:kit?['Weekend by the sea','A film diary','Night market walk'][setupChoice]:['A little escape','City notes','Little moments'][setupChoice];
+  Object.assign(state,{title,setupRoute:route,canvasSize:blank?[...setupSize]:[1080,1440],photo:'',backgroundArt:'',kitArt:blank?'':kit?'home-'+styleKits[setupChoice][2]+'.png':templates[setupChoice][2],posterDemo:false,example:true,tags:kit?[...styleKits[setupChoice][3]]:[],dirs:[],selected:0,layer:blank?'':'title',tool:'Text',history:[],redo:[],draft:null,overrides:{},sync:true});
+  state.dirs=[blank?{variant:0,round:0,layers:[]}:makeCover(kit?0:setupChoice)];
+  return go('edit');
+ }
+ if(action==='add-text')return addCanvasLayer('text');
+ if(action==='add-shape')return addCanvasLayer('shape');
  if(action==='open-project'){
+  state.setupRoute='';state.canvasSize=null;state.backgroundArt='';
   const local=+arg===-1?savedDraft():null;
   if(local?.dirs?.length){Object.assign(state,local,{draft:null});return go('edit')}
   state.posterDemo=false;
@@ -251,8 +305,8 @@ document.addEventListener('click',async e=>{
   Object.assign(state,{refs:[],title:'',photo:'',dirs:[],selected:0,history:[],redo:[],draft:null,tags:[...tags],overrides:{},example:true,posterDemo:false,kitArt:'home-'+asset+'.png'});
   return go('recipe');
  }
- if(action==='start'){state.kitArt='';epoch++;state.refs=[];state.title='';state.photo='';state.dirs=[];state.selected=0;state.layer='title';state.tool='Text';state.history=[];state.redo=[];state.outputs=[0,1,2];state.sync=true;state.overrides={};state.notes='';state.preferences=[];state.draft=null;state.example=false;state.posterDemo=false;return go('references')}
- if(action==='example'){Object.assign(state,{refs:posters.slice(0,2).map(src=>({src})),title:'',photo:'',selected:0,dirs:[],history:[],redo:[],draft:null,layer:'background',posterDemo:true,kitArt:'',example:true,overrides:{},sync:true});return go('references')}
+ if(action==='start'){state.setupRoute='';state.backgroundArt='';state.kitArt='';epoch++;state.refs=[];state.title='';state.photo='';state.dirs=[];state.selected=0;state.layer='title';state.tool='Text';state.history=[];state.redo=[];state.outputs=[0,1,2];state.sync=true;state.overrides={};state.notes='';state.preferences=[];state.draft=null;state.example=false;state.posterDemo=false;return go('references')}
+ if(action==='example'){Object.assign(state,{backgroundArt:'',setupRoute:'',refs:posters.slice(0,2).map(src=>({src})),title:'',photo:'task-portrait.png',selected:0,dirs:[],history:[],redo:[],draft:null,layer:'background',posterDemo:true,kitArt:'',example:true,overrides:{},sync:true});return go('references')}
  if(action==='remove'){state.refs.splice(+arg,1);return render()}
  if(action==='analyze')return analyze(b);
  if(action==='tag'){const text=$('#customTag').value.trim();if(text&&!state.groups.some(g=>g.tags.includes(text))){state.groups.at(-1).tags.push(text);state.tags.push(text);render()}return}
@@ -293,7 +347,7 @@ document.addEventListener('click',async e=>{
  if(action==='apply-preview'){const next=state.draft?.design;if(next)return mutate(d=>{d.layers=next.layers});return}
  if(action==='save'){try{localStorage.setItem('coverix-draft',JSON.stringify(state));b.textContent='Draft saved'}catch{error('Browser storage is full.')}return}
  if(action==='download'){b.disabled=true;try{await download();go('complete')}catch{error('Could not export your covers. Please try again.');b.disabled=false}return}
- if(action==='edit'&&state.posterDemo&&cover()?.layers[0]?.src==='kyoto-clear.png'){const d=cover();d.layers=clone(kyotoLayers);d.layered=true;state.layer='figma-368';state.tool='Text';state.history=[];state.redo=[];}
+ if(action==='edit'&&state.posterDemo&&cover()?.layers[0]?.src==='kyoto-clear.png'){const d=cover();d.layers=posterLayers();d.layered=true;state.layer='figma-368';state.tool='Text';state.history=[];state.redo=[];}
  if(pages.includes(action)){state.draft=null;go(action)}
 });
 let dragLayer;
@@ -316,6 +370,8 @@ root.addEventListener('pointerup',event=>{
 root.addEventListener('pointercancel',()=>{dragLayer=null});
 document.addEventListener('input',e=>{
  const t=e.target;
+ if(t.id==='setup-name')setupName=t.value;
+ if(t.id==='setup-w'||t.id==='setup-h'){if(t.checkValidity()&&+t.value>=64){setupSize[t.id==='setup-w'?0:1]=+t.value;$('#setup-shape').style.aspectRatio=setupSize.join('/');$('#setup-dim').textContent=setupSize.join(' × ')+' px'}}
  if(t.id==='notes')state.notes=t.value;
  if(t.id==='ai')state.ai=t.value;
  if(t.name==='title'){state.title=t.value;paint()}
@@ -323,11 +379,11 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const t=e.target;
- if(t.id==='refs'||t.id==='photo'){
+ if(['refs','photo','background-upload','illustration-upload','canvas-image'].includes(t.id)){
   const files=[...t.files];if(!files.length)return;
   const room=t.id==='refs'?3-state.refs.length:1;
   if(files.length>room||files.some(f=>!validFile(f))){t.value='';return error('Choose up to '+room+' JPG or PNG file(s), max 8 MB each.')}
-  try{const urls=await Promise.all(files.map(fileData));if(t.id==='refs'){state.example=false;state.posterDemo=false;state.refs.push(...urls.map(src=>({src})))}else state.photo=urls[0];render()}catch{error('Could not read the image.')}return
+  try{const urls=await Promise.all(files.map(fileData));if(t.id==='refs'){state.example=false;state.posterDemo=false;state.refs.push(...urls.map(src=>({src})))}else if(t.id==='canvas-image')addCanvasLayer('image',urls[0]);else state[t.id==='background-upload'?'backgroundArt':'photo']=urls[0];render()}catch{error('Could not read the image.')}return
  }
  if(t.name==='preference')state.preferences=t.checked?[...state.preferences,t.value]:state.preferences.filter(d=>d!==t.value);
  if(t.name==='tag'||t.name==='recipe-tag'){state.tags=t.checked?[...new Set([...state.tags,t.value])]:state.tags.filter(x=>x!==t.value);if($('#count'))$('#count').textContent=state.tags.length+' features selected';if(t.name==='recipe-tag')render()}
