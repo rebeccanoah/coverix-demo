@@ -21,3 +21,13 @@ canvas[data-kind="edit"]{touch-action:none}
 .inspector-tabs{border-bottom:1px solid #eae3f0;margin:0 0 18px}.inspector-tabs button,.inspector-tabs button.primary{border:0;border-radius:0;background:none;color:#655b75;padding:10px 9px;border-bottom:3px solid transparent}.inspector-tabs button.primary{border-bottom-color:#664bdc;color:#282139;font-weight:700}.blank-pill{display:inline-block;background:#ece6f8;color:#624ad5;border-radius:20px;padding:5px 14px;margin:0 0 16px;font-size:13px}.blank-settings h3{margin-top:24px}.blank-swatches{display:flex;gap:10px;margin-bottom:25px}.blank-swatches span{width:46px;height:46px;border-radius:8px}.blank-settings .stack>button,.blank-settings .stack>label{display:block;text-align:left;border-radius:10px;background:#f9f7fc;border:1px solid #eae3f0;padding:11px}.blank-hint{margin-top:32px;font-size:14px}
 
 .blank-preview>div{position:relative;overflow:hidden}.blank-preview img{position:absolute}.canvas-setup-art{border-top:1px solid var(--line,#e6dff0);margin-top:16px;padding-top:14px}
+
+@font-face{font-family:"Noto Sans SC";src:url("noto-sans-sc.ttf") format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Ma Shan Zheng";src:url("ma-shan-zheng.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"Noto Serif SC";src:url("noto-serif-sc.ttf") format("truetype");font-weight:100 900;font-display:swap}
+
+.editor-stage .preview{position:relative;width:fit-content;max-width:100%;padding:0;margin:auto;overflow:visible}.editor-stage canvas{touch-action:none;display:block}.layer-overlay{position:absolute;pointer-events:none;outline:2px solid #7854e8;z-index:1}.layer-overlay span{position:absolute;bottom:100%;left:0;background:#6243ce;color:white;padding:3px 7px;border-radius:4px;font-size:12px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+
+.editor-stage .preview{min-height:0}.editor-stage canvas{cursor:grab}.editor-stage canvas:active{cursor:grabbing}
+
+.layout-library{border:0;padding:0;margin:0;width:100%}.layout-choice{display:grid;gap:5px;border:1px solid #ddd3ef;border-radius:9px;padding:8px;cursor:pointer}.layout-choice:has(input:checked){border-color:#7256de;background:#f0e9fa}.layout-diagram{position:relative;display:block;width:55px;aspect-ratio:3/4;background:#f2ebfa;margin:auto}.layout-diagram i{position:absolute;border-radius:2px}.layout-title{background:#6646cb}.layout-image{background:#bbb0cf}
